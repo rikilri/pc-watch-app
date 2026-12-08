@@ -19,35 +19,51 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-34 build-tools;34.0.0'
+        continue-on-error: true
 
-      - name: Accept licenses
-        run: yes | sdkmanager --licenses > /dev/null || true
-
-      - name: Gradle wrapper info
+      - name: Install SDK packages and build (log everything)
         run: |
+          set +e
+          LOG=/tmp/ci.log
+          echo "=== whoami/env ===" > $LOG
+          id >> $LOG 2>&1
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $LOG
+          which sdkmanager >> $LOG 2>&1
+          (yes | sdkmanager --licenses > /dev/null 2>&1)
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" >> $LOG 2>&1
+          echo "=== sdkmanager exit=$? ===" >> $LOG
+          ls "$ANDROID_SDK_ROOT/platforms" >> $LOG 2>&1
           chmod +x gradlew
-          ./gradlew --version
-
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+          echo "=== gradlew --version ===" >> $LOG
+          ./gradlew --version >> $LOG 2>&1
+          echo "=== assembleDebug ===" >> $LOG
+          ./gradlew assembleDebug --no-daemon --stacktrace >> $LOG 2>&1
+          echo "BUILD_EXIT=$?" >> $LOG
+          tail -c 6000 $LOG
 
       - name: Upload APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pc-watch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
 
-      - name: Publish APK to build-output branch
-        if: success()
+      - name: Publish APK + logs to branches
+        if: always()
         run: |
-          mkdir -p /tmp/dist
-          cp app/build/outputs/apk/debug/*.apk /tmp/dist/ || true
-          cd /tmp/dist
-          git init -q
-          git config user.email "ci@local"
-          git config user.name "ci"
-          git add .
-          git commit -qm "apk $(date -u +%Y%m%d-%H%M)"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build-output
+          mkdir -p /tmp/dist /tmp/logs
+          cp app/build/outputs/apk/debug/*.apk /tmp/dist/ 2>/dev/null || true
+          cp /tmp/ci.log /tmp/logs/ 2>/dev/null || echo "no log captured" > /tmp/logs/ci.log
+          for pair in "dist:build-output" "logs:ci-logs"; do
+            dir="${pair%%:*}"; branch="${pair##*:}"
+            cd /tmp/$dir
+            if [ -n "$(ls -A . 2>/dev/null)" ]; then
+              git init -q
+              git config user.email "ci@local"
+              git config user.name "ci"
+              git add -A
+              git commit -qm "$branch $(date -u +%Y%m%d-%H%M)" || true
+              git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:$branch || true
+            fi
+          done
