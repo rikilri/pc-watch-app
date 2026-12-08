@@ -65,32 +65,36 @@ public class PriceService extends Service {
     }
 
     private String base() {
-        String b = getSharedPreferences("pcwatch", MODE_PRIVATE).getString("base", "http://192.168.1.100:8788");
+        String b = getSharedPreferences("pcwatch", MODE_PRIVATE)
+                .getString("base", "https://cdn.jsdelivr.net/gh/rikilri/pc-watch-app@main/data/prices.json");
         return b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
     }
 
     private void poll() {
         new Thread(() -> {
             try {
-                URL url = new URL(base() + "/quote?sku=" + SKU);
+                URL url = new URL(base());
                 HttpURLConnection c = (HttpURLConnection) url.openConnection();
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(25000);
                 if (c.getResponseCode() != 200) {
-                    notify(build("价格服务无响应", true));
+                    notify(build("数据源无响应", true));
                     return;
                 }
-                JSONObject j = new JSONObject(readAll(c.getInputStream()));
-                boolean needLogin = j.has("needLogin") && j.getJSONArray("needLogin").length() > 0;
-                if (j.optBoolean("buyableNow")) {
-                    JSONObject p = j.getJSONArray("platforms").getJSONObject(0);
-                    notify(build(p.optString("name") + " ¥" + p.optInt("price") + " · 有货", false));
-                } else if (needLogin) {
-                    notify(build("登录已过期，点此重新登录", true));
+                JSONObject root = new JSONObject(readAll(c.getInputStream()));
+                JSONArray arr = root.optJSONArray("items");
+                JSONObject item = null;
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    if (SKU.equals(o.optString("sku"))) { item = o; break; }
+                }
+                if (item == null) {
+                    notify(build("还没有数据", true));
+                } else if (item.optBoolean("buyable")) {
+                    notify(build(item.optString("short") + " ¥" + item.optInt("price") + " · 有货", false));
                 } else {
-                    JSONArray ex = j.optJSONArray("excluded");
-                    String why = ex != null && ex.length() > 0 ? ex.getJSONObject(0).optString("reason") : "当前无货";
-                    notify(build("暂无可买价格：" + why, true));
+                    String tail = item.isNull("lastGoodPrice") ? "" : "（上次 ¥" + item.optInt("lastGoodPrice") + "）";
+                    notify(build("暂不可买" + tail + "：" + item.optString("reason"), true));
                 }
             } catch (Exception e) {
                 notify(build("拉取失败：" + e.getMessage(), true));

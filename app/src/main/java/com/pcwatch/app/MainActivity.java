@@ -35,7 +35,8 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
 
     private static final String PREF = "pcwatch";
-    private static final String DEFAULT_BASE = "http://192.168.1.100:8788";
+    // 静态数据地址（jsDelivr CDN）；备用：https://raw.githubusercontent.com/rikilri/pc-watch-app/main/data/prices.json
+    private static final String DEFAULT_BASE = "https://cdn.jsdelivr.net/gh/rikilri/pc-watch-app@main/data/prices.json";
     private static final String SKU = "100147630258";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -169,36 +170,39 @@ public class MainActivity extends Activity {
     private void fetchQuote() {
         new Thread(() -> {
             try {
-                URL url = new URL(base() + "/quote?sku=" + SKU);
-                HttpURLConnection c = (HttpURLConnection) url.openConnection();
-                c.setConnectTimeout(20000);
-                c.setReadTimeout(25000);
-                if (c.getResponseCode() != 200) {
-                    setStatus("价格服务返回 HTTP " + c.getResponseCode());
-                    return;
+                String body = fetchText(base());
+                JSONObject root = new JSONObject(body);
+                org.json.JSONArray arr = root.optJSONArray("items");
+                JSONObject item = null;
+                for (int i = 0; arr != null && i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    if (SKU.equals(o.optString("sku"))) { item = o; break; }
                 }
-                String body = readAll(c.getInputStream());
-                JSONObject j = new JSONObject(body);
-                boolean buyable = j.optBoolean("buyableNow");
-                String text;
-                if (buyable) {
-                    JSONObject p = j.getJSONArray("platforms").getJSONObject(0);
-                    text = p.optString("name") + "  ¥" + p.optInt("price")
-                            + "\n有货 · 点开就是该商品页";
+                final String shown;
+                if (item == null) {
+                    shown = "还没抓到数据，稍后再试";
+                } else if (item.optBoolean("buyable")) {
+                    shown = item.optString("name") + "\n¥" + item.optInt("price") + " · 有货";
                 } else {
-                    text = "当前没有可购买的报价";
+                    shown = item.optString("name") + "\n暂不可买：" + item.optString("reason")
+                            + (item.isNull("lastGoodPrice") ? "" : "\n上次价格 ¥" + item.optInt("lastGoodPrice"));
                 }
-                String note = "";
-                if (j.has("needLogin") && j.getJSONArray("needLogin").length() > 0) {
-                    note = "\n登录已过期，请重新登录后再点「保存登录态」";
-                }
-                final String shown = text + note;
                 ui.post(() -> result.setText(shown));
-                setStatus("更新于 " + j.optString("updatedAt"));
+                setStatus("数据时间 " + root.optString("updatedAt"));
             } catch (Exception e) {
                 setStatus("拉取失败：" + e.getMessage());
             }
         }).start();
+    }
+
+    private String fetchText(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(25000);
+        c.setRequestProperty("accept", "application/json");
+        int code = c.getResponseCode();
+        if (code != 200) throw new Exception("HTTP " + code);
+        return readAll(c.getInputStream());
     }
 
     private static String readAll(InputStream in) throws Exception {
