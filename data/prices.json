@@ -1,7 +1,12 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-08T14:48:39.248Z",
+  "updatedAt": "2026-12-08T15:03:44.780Z",
   "source": "github-actions",
+  "health": {
+    "status": "warn",
+    "consecutiveFailures": 1,
+    "lastOkAt": null
+  },
   "items": [
     {
       "id": "cpu-9800x3d",
@@ -9,7 +14,7 @@
       "name": "AMD 锐龙 7 9800X3D 盒装",
       "short": "9800X3D",
       "link": "https://item.jd.com/100147630258.html",
-      "updatedAt": "2026-12-08T14:48:39.248Z",
+      "updatedAt": "2026-12-08T15:03:44.780Z",
       "stale": true,
       "buyable": false,
       "price": null,
