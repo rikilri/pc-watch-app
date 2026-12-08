@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/**'
+      - 'data/watchlist.json'
+      - '.github/workflows/refresh-prices.yml'
 
 permissions:
   contents: write
