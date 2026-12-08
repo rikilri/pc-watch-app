@@ -81,11 +81,15 @@ public class PriceService extends Service {
 
     private String summary(JSONArray arr) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append(o.optString("name")).append(" ");
-            sb.append(o.optBoolean("buyable") ? "¥" + o.optInt("price") : "无数据");
+        try {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(o.optString("name")).append(" ");
+                sb.append(o.optBoolean("buyable") ? "¥" + o.optInt("price") : "无数据");
+            }
+        } catch (Exception e) {
+            return "抓取结果解析失败";
         }
         return sb.length() > 60 ? sb.substring(0, 60) : sb.toString();
     }
