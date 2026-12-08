@@ -233,11 +233,11 @@ public class MainActivity extends Activity {
                         }
                     } else {
                         sb.append("\n暂无可买价格：").append(item.optString("reason"));
-                        if (!item.isNull("lastGoodPrice")) sb.append("\n上次价格 ¥").append(item.optInt("lastGoodPrice"));
+                        if (!item.isNull("lastGoodPrice")) sb.append("\n上次价格 ¥").append(String.valueOf(item.optInt("lastGoodPrice")));
                     }
                     shown = sb;
                 }
-                prefs().edit().putString("lastText", shown).putString("lastAt", root.optString("updatedAt")).apply();
+                prefs().edit().putString("lastText", shown.toString()).putString("lastAt", root.optString("updatedAt")).apply();
                 JSONObject health = root.optJSONObject("health");
                 String status = health == null ? "" : health.optString("status");
                 String warn = "ok".equals(status) || status.isEmpty()
