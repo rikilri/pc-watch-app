@@ -18,6 +18,50 @@ async function getJson(url, timeoutMs = 10000) {
   return JSON.parse(text.trim().replace(/^[^[{]*/, '').replace(/[)\]};]*$/, ''))
 }
 
+/** 京东联盟官方接口（有 Key 时优先使用；合法、稳定、不受地域限制） */
+async function jdUnion(sku) {
+  const { JD_UNION_APP_KEY: appKey, JD_UNION_APP_SECRET: appSecret, JD_UNION_ACCESS_TOKEN: accessToken } = process.env
+  if (!appKey || !appSecret) return null
+  const crypto = await import('node:crypto')
+  const md5 = (x) => crypto.createHash('md5').update(x, 'utf8').digest('hex').toUpperCase()
+  const ts = (() => {
+    const d = new Date(Date.now() + 8 * 3600e3)
+    const p = (n) => String(n).padStart(2, '0')
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
+  })()
+  const params = {
+    method: 'jd.union.open.goods.query',
+    app_key: appKey,
+    access_token: accessToken || '',
+    timestamp: ts,
+    format: 'json',
+    v: '1.0',
+    sign_method: 'md5',
+    '360buy_param_json': JSON.stringify({ goodsReqDTO: { skuIds: [sku], pageIndex: 1, pageSize: 5 } }),
+  }
+  const joined = Object.keys(params).filter((k) => params[k] !== '').sort().map((k) => `${k}${params[k]}`).join('')
+  params.sign = md5(`${appSecret}${joined}${appSecret}`)
+  const url = `https://api.jd.com/routerjson?${new URLSearchParams(params)}`
+  const res = await fetch(url, { signal: AbortSignal.timeout(12000) })
+  if (!res.ok) throw new Error(`联盟 HTTP ${res.status}`)
+  const body = await res.json()
+  const payload = body?.jd_union_open_goods_query_response?.result
+  const data = typeof payload === 'string' ? JSON.parse(payload) : payload
+  const row = data?.data?.[0]
+  if (!row) return { platform: 'jd', name: '京东', price: null, buyable: false, reason: '联盟未返回该商品（可能下架）', evidence: null }
+  const price = Number(row?.priceInfo?.lowestPrice ?? row?.priceInfo?.price)
+  const onSale = row?.isJdSale !== false
+  return {
+    platform: 'jd',
+    name: '京东',
+    price: Number.isFinite(price) && price > 0 ? Math.round(price) : null,
+    buyable: Boolean(onSale && Number.isFinite(price) && price > 0),
+    link: row?.materialUrl?.startsWith('http') ? row.materialUrl : `https://item.jd.com/${sku}.html`,
+    reason: onSale ? '联盟接口：在售' : '联盟接口：已下架',
+    evidence: { commission: row?.commissionInfo?.commissionShare },
+  }
+}
+
 /** 京东公开接口：价格 + 库存状态（34 = 有货） */
 async function jd(sku) {
   const evidence = {}
@@ -58,7 +102,8 @@ const items = []
 for (const it of watch.items) {
   const before = prevById.get(it.id)
   try {
-    const j = await jd(it.sku)
+    const union = await jdUnion(it.sku).catch(() => null)
+    const j = union || (await jd(it.sku))
     const ok = j.buyable
     items.push({
       id: it.id,

@@ -13,6 +13,11 @@ on:
 
 permissions:
   contents: write
+  actions: none
+
+concurrency:
+  group: refresh-prices
+  cancel-in-progress: false
 
 jobs:
   refresh:
@@ -25,6 +30,11 @@ jobs:
           node-version: '20'
 
       - name: Refresh prices
+        env:
+          # 有联盟 Key 就走官方接口；没有则回落公开接口，两者都失败就保留上次数据
+          JD_UNION_APP_KEY: ${{ secrets.JD_UNION_APP_KEY }}
+          JD_UNION_APP_SECRET: ${{ secrets.JD_UNION_APP_SECRET }}
+          JD_UNION_ACCESS_TOKEN: ${{ secrets.JD_UNION_ACCESS_TOKEN }}
         run: node scripts/refresh-prices.mjs
 
       - name: Commit data
