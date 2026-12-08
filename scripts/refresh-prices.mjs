@@ -178,6 +178,23 @@ async function jdPage(sku) {
   }
 }
 
+/** 给一条平台结果打上可信度标签：官方接口 3 / 公开接口 2 / 页面解析 1 */
+function tagPlatform(x, source) {
+  const conf = { union: 3, public_api: 2, page_parse: 1, user_report: 1 }[source] || 1
+  return {
+    platform: x.platform,
+    name: x.name,
+    price: Number.isFinite(x.price) ? x.price : null,
+    link: x.link || null,
+    buyable: Boolean(x.buyable && Number.isFinite(x.price)),
+    reason: x.reason,
+    source,
+    confidence: conf,
+    observedAt: new Date().toISOString(),
+    verifiedBy: 0,
+  }
+}
+
 const items = []
 for (const it of watch.items) {
   const before = prevById.get(it.id)
@@ -196,13 +213,14 @@ for (const it of watch.items) {
       }
     }
     const all = [j, tb, pdd].filter(Boolean)
+    const srcOf = (x) => (x === j ? (union && j === union ? 'union' : j.reason?.includes('页面解析') ? 'page_parse' : 'public_api') : x === tb ? 'union' : 'union')
     const platformsOut = all
-      .filter((x) => x.buyable && Number.isFinite(x.price))
-      .map((x) => ({ platform: x.platform, name: x.name, price: x.price, link: x.link, buyable: true, reason: x.reason }))
+      .map((x) => tagPlatform(x, srcOf(x)))
+      .filter((x) => x.buyable)
       .sort((a, b) => a.price - b.price)
     const excludedOut = all
       .filter((x) => !(x.buyable && Number.isFinite(x.price)))
-      .map((x) => ({ platform: x.platform, name: x.name, reason: x.reason }))
+      .map((x) => ({ platform: x.platform, name: x.name, reason: x.reason, observedAt: new Date().toISOString() }))
     if (!tb) excludedOut.push({ platform: 'taobao', name: '淘宝', reason: '未配置淘宝客 Key 或商品 ID' })
     if (!pdd) excludedOut.push({ platform: 'pdd', name: '拼多多', reason: '未配置多多进宝 Key 或商品 ID' })
 

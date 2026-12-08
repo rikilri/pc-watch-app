@@ -207,23 +207,35 @@ public class MainActivity extends Activity {
                     JSONObject o = arr.getJSONObject(i);
                     if (SKU.equals(o.optString("sku"))) { item = o; break; }
                 }
-                final String shown;
+                final CharSequence shown;
                 if (item == null) {
                     shown = "还没抓到数据，稍后再试";
                 } else {
-                    StringBuilder sb = new StringBuilder(item.optString("name"));
+                    android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(item.optString("name"));
                     org.json.JSONArray ps = item.optJSONArray("platforms");
                     if (ps != null && ps.length() > 0) {
                         for (int i = 0; i < ps.length(); i++) {
                             JSONObject p = ps.getJSONObject(i);
-                            sb.append("\n").append(p.optString("name")).append("   ¥").append(p.optInt("price"));
+                            String name = p.optString("name");
+                            int price = p.optInt("price");
+                            String src = sourceLabel(p.optString("source"));
+                            long mins = minutesSince(p.optString("observedAt"));
+                            String age = humanAge(mins);
+                            String line = "\n" + name + "   ¥" + price + "   " + src + " · " + age;
+                            int start = sb.length();
+                            sb.append(line);
                             if (i == 0) sb.append("  ← 最低");
+                            int color = ageColor(mins);
+                            if (color != 0) {
+                                sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, sb.length(),
+                                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            }
                         }
                     } else {
                         sb.append("\n暂无可买价格：").append(item.optString("reason"));
                         if (!item.isNull("lastGoodPrice")) sb.append("\n上次价格 ¥").append(item.optInt("lastGoodPrice"));
                     }
-                    shown = sb.toString();
+                    shown = sb;
                 }
                 prefs().edit().putString("lastText", shown).putString("lastAt", root.optString("updatedAt")).apply();
                 JSONObject health = root.optJSONObject("health");
@@ -246,6 +258,42 @@ public class MainActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    private static String sourceLabel(String src) {
+        if ("union".equals(src)) return "官方接口";
+        if ("public_api".equals(src)) return "公开接口";
+        if ("page_parse".equals(src)) return "页面解析";
+        if ("user_report".equals(src)) return "用户上报";
+        return "未知来源";
+    }
+
+    /** 距 observedAt 多少分钟；解析失败返回 -1 */
+    private static long minutesSince(String iso) {
+        if (iso == null || iso.isEmpty()) return -1;
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US);
+            java.util.Date d = f.parse(iso.replace("Z", "+00:00"));
+            return (System.currentTimeMillis() - d.getTime()) / 60000L;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static String humanAge(long mins) {
+        if (mins < 0) return "时间未知";
+        if (mins < 1) return "刚刚";
+        if (mins < 60) return mins + " 分钟前";
+        if (mins < 1440) return (mins / 60) + " 小时前";
+        return (mins / 1440) + " 天前";
+    }
+
+    /** 超过 24 小时橙色、超过 72 小时红色，其余用默认色 */
+    private static int ageColor(long mins) {
+        if (mins < 0) return 0xFFB88000;
+        if (mins >= 72 * 60) return 0xFFC63E30;
+        if (mins >= 24 * 60) return 0xFFB88000;
+        return 0;
     }
 
     private String fetchText(String url) throws Exception {
