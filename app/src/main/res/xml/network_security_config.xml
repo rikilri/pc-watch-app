@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 允许访问局域网内的价格服务（http://192.168.x.x:8788） -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

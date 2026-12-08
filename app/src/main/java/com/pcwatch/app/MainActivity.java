@@ -1,0 +1,211 @@
+package com.pcwatch.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * 最小壳：内嵌 WebView 登录京东网页版 → 抓到 Cookie → POST 给自己的价格服务。
+ * 之后价格由服务端后台抓取，登录失效时这里会提示重新登录。
+ */
+public class MainActivity extends Activity {
+
+    private static final String PREF = "pcwatch";
+    private static final String DEFAULT_BASE = "http://192.168.1.100:8788";
+    private static final String SKU = "100147630258";
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private EditText baseUrl;
+    private TextView status;
+    private TextView result;
+    private WebView web;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(24, 24, 24, 24);
+
+        baseUrl = new EditText(this);
+        baseUrl.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        baseUrl.setHint("价格服务地址，如 http://192.168.1.100:8788");
+        baseUrl.setText(prefs().getString("base", DEFAULT_BASE));
+        root.addView(baseUrl, rowParams());
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button login = new Button(this);
+        login.setText("打开京东登录");
+        login.setOnClickListener(v -> {
+            saveBase();
+            web.loadUrl("https://m.jd.com");
+            setStatus("请在上方网页里登录京东，登录成功后点「保存登录态」");
+        });
+
+        Button save = new Button(this);
+        save.setText("保存登录态");
+        save.setOnClickListener(v -> {
+            saveBase();
+            String cookie = CookieManager.getInstance().getCookie("https://m.jd.com");
+            if (cookie == null || cookie.isEmpty()) {
+                setStatus("还没拿到 Cookie：先在上面登录京东，再点这里");
+                return;
+            }
+            setStatus("正在把登录态交给价格服务…");
+            postCookie(cookie);
+        });
+
+        Button refresh = new Button(this);
+        refresh.setText("刷新价格");
+        refresh.setOnClickListener(v -> {
+            saveBase();
+            fetchQuote();
+        });
+
+        buttons.addView(login, weightParams());
+        buttons.addView(save, weightParams());
+        buttons.addView(refresh, weightParams());
+        root.addView(buttons);
+
+        status = new TextView(this);
+        status.setText("先填价格服务地址 → 打开京东登录 → 保存登录态");
+        status.setPadding(0, 16, 0, 16);
+        root.addView(status, rowParams());
+
+        result = new TextView(this);
+        result.setTextSize(20f);
+        result.setTextColor(Color.parseColor("#0F766E"));
+        result.setPadding(0, 8, 0, 16);
+        root.addView(result, rowParams());
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setUserAgentString(s.getUserAgentString());
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        web.setWebViewClient(new WebViewClient());
+        root.addView(web, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(root);
+    }
+
+    private LinearLayout.LayoutParams rowParams() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private LinearLayout.LayoutParams weightParams() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREF, MODE_PRIVATE);
+    }
+
+    private void saveBase() {
+        prefs().edit().putString("base", baseUrl.getText().toString().trim()).apply();
+    }
+
+    private String base() {
+        String b = prefs().getString("base", DEFAULT_BASE);
+        return b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
+    }
+
+    private void setStatus(String text) {
+        ui.post(() -> status.setText(text));
+    }
+
+    private void postCookie(String cookie) {
+        new Thread(() -> {
+            try {
+                URL url = new URL(base() + "/login?platform=jd");
+                HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(cookie.getBytes(StandardCharsets.UTF_8));
+                }
+                int code = c.getResponseCode();
+                setStatus(code == 200 ? "登录态已保存，正在拉价格…" : "保存失败 HTTP " + code);
+                if (code == 200) fetchQuote();
+            } catch (Exception e) {
+                setStatus("保存失败：" + e.getMessage());
+            }
+        }).start();
+    }
+
+    private void fetchQuote() {
+        new Thread(() -> {
+            try {
+                URL url = new URL(base() + "/quote?sku=" + SKU);
+                HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(25000);
+                if (c.getResponseCode() != 200) {
+                    setStatus("价格服务返回 HTTP " + c.getResponseCode());
+                    return;
+                }
+                String body = readAll(c.getInputStream());
+                JSONObject j = new JSONObject(body);
+                boolean buyable = j.optBoolean("buyableNow");
+                String text;
+                if (buyable) {
+                    JSONObject p = j.getJSONArray("platforms").getJSONObject(0);
+                    text = p.optString("name") + "  ¥" + p.optInt("price")
+                            + "\n有货 · 点开就是该商品页";
+                } else {
+                    text = "当前没有可购买的报价";
+                }
+                String note = "";
+                if (j.has("needLogin") && j.getJSONArray("needLogin").length() > 0) {
+                    note = "\n登录已过期，请重新登录后再点「保存登录态」";
+                }
+                final String shown = text + note;
+                ui.post(() -> result.setText(shown));
+                setStatus("更新于 " + j.optString("updatedAt"));
+            } catch (Exception e) {
+                setStatus("拉取失败：" + e.getMessage());
+            }
+        }).start();
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+}
