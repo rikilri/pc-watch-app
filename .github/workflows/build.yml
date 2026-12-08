@@ -11,6 +11,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 探针：只要 Actions 真的启动了，这一步就会推一个 ci-ping 分支出来
+      - name: Probe (does Actions actually run?)
+        run: |
+          mkdir -p /tmp/ping && cd /tmp/ping
+          echo "actions started at $(date -u +%FT%TZ) on $(uname -a)" > ping.txt
+          git init -q
+          git config user.email "ci@local"
+          git config user.name "ci"
+          git add . && git commit -qm ping
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-ping
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
