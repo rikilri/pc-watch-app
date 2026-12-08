@@ -187,10 +187,20 @@ public class MainActivity extends Activity {
                     shown = item.optString("name") + "\n暂不可买：" + item.optString("reason")
                             + (item.isNull("lastGoodPrice") ? "" : "\n上次价格 ¥" + item.optInt("lastGoodPrice"));
                 }
+                prefs().edit().putString("lastText", shown).putString("lastAt", root.optString("updatedAt")).apply();
                 ui.post(() -> result.setText(shown));
                 setStatus("数据时间 " + root.optString("updatedAt"));
             } catch (Exception e) {
-                setStatus("拉取失败：" + e.getMessage());
+                // 断网/数据源未就绪：显示上次结果，绝不留白屏
+                String cached = prefs().getString("lastText", "");
+                String at = prefs().getString("lastAt", "");
+                if (!cached.isEmpty()) {
+                    final String shown = cached;
+                    ui.post(() -> result.setText(shown));
+                    setStatus("离线显示上次结果（" + at + "）· " + e.getMessage());
+                } else {
+                    setStatus("拉取失败：" + e.getMessage());
+                }
             }
         }).start();
     }
