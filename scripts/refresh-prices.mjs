@@ -121,6 +121,8 @@ for (const it of watch.items) {
         ? [{ platform: 'jd', name: '京东', price: j.price, link: j.link, buyable: true, reason: j.reason }]
         : [],
       excluded: ok ? [] : [{ platform: 'jd', name: '京东', reason: j.reason }],
+      // 失败时留下原始证据，方便定位是"没网""被限流"还是"商品下架"
+      evidence: ok ? undefined : j.evidence,
     })
   } catch (e) {
     items.push({
