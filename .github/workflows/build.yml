@@ -2,7 +2,7 @@ name: build-apk
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -20,19 +20,25 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build debug APK
+      - name: Accept licenses & install packages
         run: |
-          chmod +x gradlew 2>/dev/null || true
-          gradle wrapper --gradle-version 8.7 || true
-          ./gradlew assembleDebug --no-daemon || gradle assembleDebug --no-daemon
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" || true
 
-      - name: Upload APK
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: pc-watch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
-      # 同时把 APK 推到一个 build-output 分支，方便直接取用（不用登录也能拉）
       - name: Publish APK to build-output branch
         if: success()
         run: |
