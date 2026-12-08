@@ -98,6 +98,50 @@ async function jd(sku) {
   }
 }
 
+/** 淘宝客：有 Key 才启用（官方授权数据） */
+async function tbUnion(itemId) {
+  const { TBK_APP_KEY: appKey, TBK_APP_SECRET: appSecret } = process.env
+  if (!appKey || !appSecret || !itemId) return null
+  const crypto = await import('node:crypto')
+  const md5 = (x) => crypto.createHash('md5').update(x, 'utf8').digest('hex').toUpperCase()
+  const d = new Date(Date.now() + 8 * 3600e3)
+  const p2 = (n) => String(n).padStart(2, '0')
+  const ts = `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`
+  const params = {
+    method: 'taobao.tbk.item.info.get', app_key: appKey, timestamp: ts, format: 'json',
+    v: '2.0', sign_method: 'md5', fields: 'num_iid,title,zk_final_price,nick,volume', num_iids: String(itemId),
+  }
+  const joined = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join('')
+  params.sign = md5(`${appSecret}${joined}${appSecret}`)
+  const res = await fetch(`https://eco.taobao.com/router/rest?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(12000) })
+  const body = await res.json()
+  const row = body?.tbk_item_info_get_response?.results?.n_tbk_item?.[0]
+  if (!row) return { platform: 'taobao', name: '淘宝', price: null, buyable: false, reason: '淘宝客未返回该商品' }
+  const price = Number(row.zk_final_price)
+  return { platform: 'taobao', name: '淘宝', price: Number.isFinite(price) ? Math.round(price) : null, buyable: Number.isFinite(price) && price > 0, link: `https://item.taobao.com/item.htm?id=${itemId}`, reason: '淘宝客：价格有效（无库存字段）' }
+}
+
+/** 多多进宝：有 Key 才启用 */
+async function pddUnion(goodsId) {
+  const { PDD_CLIENT_ID: clientId, PDD_CLIENT_SECRET: clientSecret } = process.env
+  if (!clientId || !clientSecret || !goodsId) return null
+  const crypto = await import('node:crypto')
+  const md5 = (x) => crypto.createHash('md5').update(x, 'utf8').digest('hex').toUpperCase()
+  const params = {
+    type: 'pdd.ddk.goods.detail', client_id: clientId,
+    timestamp: String(Math.floor(Date.now() / 1000)), data_type: 'JSON',
+    goods_id_list: JSON.stringify([Number(goodsId)]),
+  }
+  const joined = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join('')
+  params.sign = md5(`${clientSecret}${joined}${clientSecret}`)
+  const res = await fetch(`https://gw-api.pinduoduo.com/api/router?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(12000) })
+  const body = await res.json()
+  const row = body?.goods_detail_response?.goods_details?.[0]
+  if (!row) return { platform: 'pdd', name: '拼多多', price: null, buyable: false, reason: '多多进宝未返回该商品' }
+  const price = Number(row.min_group_price) / 100
+  return { platform: 'pdd', name: '拼多多', price: Number.isFinite(price) ? Math.round(price) : null, buyable: Number.isFinite(price) && price > 0 && row?.quantity !== 0, link: `https://mobile.yangkeduo.com/goods.html?goods_id=${goodsId}`, reason: '多多进宝：在售' }
+}
+
 /** 第三级兜底：直接抓商品页，从 JSON-LD / 内联 JSON / 文本里找价格 */
 async function jdPage(sku) {
   const evidence = {}
@@ -138,6 +182,9 @@ const items = []
 for (const it of watch.items) {
   const before = prevById.get(it.id)
   try {
+    // 三个平台各自取价（有 Key 的走官方接口，没有的标记未配置）
+    const tb = await tbUnion(it.taobaoItemId).catch(() => null)
+    const pdd = await pddUnion(it.pddGoodsId).catch(() => null)
     const union = await jdUnion(it.sku).catch(() => null)
     let j = union && union.price ? union : null
     if (!j) {
@@ -148,6 +195,17 @@ for (const it of watch.items) {
         j = page.price ? page : pub   // 全失败时保留公开接口的原因
       }
     }
+    const all = [j, tb, pdd].filter(Boolean)
+    const platformsOut = all
+      .filter((x) => x.buyable && Number.isFinite(x.price))
+      .map((x) => ({ platform: x.platform, name: x.name, price: x.price, link: x.link, buyable: true, reason: x.reason }))
+      .sort((a, b) => a.price - b.price)
+    const excludedOut = all
+      .filter((x) => !(x.buyable && Number.isFinite(x.price)))
+      .map((x) => ({ platform: x.platform, name: x.name, reason: x.reason }))
+    if (!tb) excludedOut.push({ platform: 'taobao', name: '淘宝', reason: '未配置淘宝客 Key 或商品 ID' })
+    if (!pdd) excludedOut.push({ platform: 'pdd', name: '拼多多', reason: '未配置多多进宝 Key 或商品 ID' })
+
     const ok = j.buyable
     items.push({
       id: it.id,
@@ -161,10 +219,8 @@ for (const it of watch.items) {
       price: ok ? j.price : null,
       lastGoodPrice: ok ? j.price : before?.lastGoodPrice ?? before?.price ?? null,
       reason: j.reason,
-      platforms: ok
-        ? [{ platform: 'jd', name: '京东', price: j.price, link: j.link, buyable: true, reason: j.reason }]
-        : [],
-      excluded: ok ? [] : [{ platform: 'jd', name: '京东', reason: j.reason }],
+      platforms: platformsOut,
+      excluded: excludedOut,
       // 失败时留下原始证据，方便定位是"没网""被限流"还是"商品下架"
       evidence: ok ? undefined : j.evidence,
     })

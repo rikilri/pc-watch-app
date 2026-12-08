@@ -83,6 +83,33 @@ public class MainActivity extends Activity {
             postCookie(cookie);
         });
 
+        Button openItem = new Button(this);
+        openItem.setText("打开商品页");
+        openItem.setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://item.jd.com/" + SKU + ".html"));
+                startActivity(i);
+                setStatus("在打开的页面里看价格，长按复制或记下来，回来点「读剪贴板补价」");
+            } catch (Exception e) {
+                setStatus("打开失败：" + e.getMessage());
+            }
+        });
+
+        Button readClip = new Button(this);
+        readClip.setText("读剪贴板补价");
+        readClip.setOnClickListener(v -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            CharSequence cs = cm != null ? cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0
+                    ? cm.getPrimaryClip().getItemAt(0).coerceToText(this) : null : null;
+            if (cs == null) { setStatus("剪贴板是空的"); return; }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[¥￥]?\\s*(\\d{3,6})(?:\\.\\d{1,2})?\\s*元?").matcher(cs.toString());
+            if (!m.find()) { setStatus("剪贴板里没找到价格数字"); return; }
+            int price = Integer.parseInt(m.group(1));
+            prefs().edit().putInt("manualPrice", price).putLong("manualAt", System.currentTimeMillis()).apply();
+            setStatus("已记录手动价 ¥" + price + "（仅本机）");
+            runOnUiThread(() -> result.setText(result.getText() + "\n手动补价   ¥" + price + "  ← 本机"));
+        });
+
         Button refresh = new Button(this);
         refresh.setText("刷新价格");
         refresh.setOnClickListener(v -> {
@@ -90,6 +117,8 @@ public class MainActivity extends Activity {
             fetchQuote();
         });
 
+        buttons.addView(openItem, weightParams());
+        buttons.addView(readClip, weightParams());
         buttons.addView(login, weightParams());
         buttons.addView(save, weightParams());
         buttons.addView(refresh, weightParams());
@@ -181,11 +210,20 @@ public class MainActivity extends Activity {
                 final String shown;
                 if (item == null) {
                     shown = "还没抓到数据，稍后再试";
-                } else if (item.optBoolean("buyable")) {
-                    shown = item.optString("name") + "\n¥" + item.optInt("price") + " · 有货";
                 } else {
-                    shown = item.optString("name") + "\n暂不可买：" + item.optString("reason")
-                            + (item.isNull("lastGoodPrice") ? "" : "\n上次价格 ¥" + item.optInt("lastGoodPrice"));
+                    StringBuilder sb = new StringBuilder(item.optString("name"));
+                    org.json.JSONArray ps = item.optJSONArray("platforms");
+                    if (ps != null && ps.length() > 0) {
+                        for (int i = 0; i < ps.length(); i++) {
+                            JSONObject p = ps.getJSONObject(i);
+                            sb.append("\n").append(p.optString("name")).append("   ¥").append(p.optInt("price"));
+                            if (i == 0) sb.append("  ← 最低");
+                        }
+                    } else {
+                        sb.append("\n暂无可买价格：").append(item.optString("reason"));
+                        if (!item.isNull("lastGoodPrice")) sb.append("\n上次价格 ¥").append(item.optInt("lastGoodPrice"));
+                    }
+                    shown = sb.toString();
                 }
                 prefs().edit().putString("lastText", shown).putString("lastAt", root.optString("updatedAt")).apply();
                 JSONObject health = root.optJSONObject("health");
