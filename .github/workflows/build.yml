@@ -31,3 +31,17 @@ jobs:
         with:
           name: pc-watch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # 同时把 APK 推到一个 build-output 分支，方便直接取用（不用登录也能拉）
+      - name: Publish APK to build-output branch
+        if: success()
+        run: |
+          mkdir -p /tmp/dist
+          cp app/build/outputs/apk/debug/*.apk /tmp/dist/ || true
+          cd /tmp/dist
+          git init -q
+          git config user.email "ci@local"
+          git config user.name "ci"
+          git add .
+          git commit -qm "apk $(date -u +%Y%m%d-%H%M)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:build-output
