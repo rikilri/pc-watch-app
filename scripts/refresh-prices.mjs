@@ -98,12 +98,56 @@ async function jd(sku) {
   }
 }
 
+/** 第三级兜底：直接抓商品页，从 JSON-LD / 内联 JSON / 文本里找价格 */
+async function jdPage(sku) {
+  const evidence = {}
+  try {
+    const res = await fetch(`https://item.jd.com/${sku}.html`, {
+      headers: { 'user-agent': UA, referer: 'https://www.jd.com/' },
+      signal: AbortSignal.timeout(12000),
+    })
+    evidence.status = res.status
+    if (!res.ok) return { platform: 'jd', name: '京东', price: null, buyable: false, reason: `商品页 HTTP ${res.status}`, evidence }
+    const html = await res.text()
+    evidence.bytes = html.length
+    const cands = []
+    const jsonLd = html.match(/"price"\s*:\s*"?(\d+(?:\.\d+)?)"?/i)
+    if (jsonLd) cands.push(Number(jsonLd[1]))
+    const yuan = html.match(/[¥￥]\s*([\d,]{3,9}(?:\.\d{1,2})?)/)
+    if (yuan) cands.push(Number(yuan[1].replace(/,/g, '')))
+    const usable = cands.filter((n) => Number.isFinite(n) && n > 50 && n < 200000)
+    evidence.candidates = usable.slice(0, 5)
+    const soldOut = /已下架|到货通知|暂无报价/.test(html)
+    if (!usable.length || soldOut) {
+      return { platform: 'jd', name: '京东', price: null, buyable: false, reason: soldOut ? '商品页显示下架/无货' : '商品页没有可读价格（前端渲染）', evidence }
+    }
+    return {
+      platform: 'jd', name: '京东',
+      price: Math.round(usable[0]),
+      buyable: true,
+      link: `https://item.jd.com/${sku}.html`,
+      reason: '页面解析（兜底源，可能滞后）',
+      evidence,
+    }
+  } catch (e) {
+    return { platform: 'jd', name: '京东', price: null, buyable: false, reason: `页面抓取失败：${e.cause?.code || e.message}`, evidence }
+  }
+}
+
 const items = []
 for (const it of watch.items) {
   const before = prevById.get(it.id)
   try {
     const union = await jdUnion(it.sku).catch(() => null)
-    const j = union || (await jd(it.sku))
+    let j = union && union.price ? union : null
+    if (!j) {
+      const pub = await jd(it.sku)
+      j = pub.price ? pub : null
+      if (!j) {
+        const page = await jdPage(it.sku)
+        j = page.price ? page : pub   // 全失败时保留公开接口的原因
+      }
+    }
     const ok = j.buyable
     items.push({
       id: it.id,
@@ -143,10 +187,19 @@ for (const it of watch.items) {
   }
 }
 
+const prevHealth = prev.health || { consecutiveFailures: 0, lastOkAt: null }
+const okNow = items.some((i) => i.buyable)
+const health = {
+  status: okNow ? 'ok' : prevHealth.consecutiveFailures + 1 >= 3 ? 'fail' : 'warn',
+  consecutiveFailures: okNow ? 0 : (prevHealth.consecutiveFailures || 0) + 1,
+  lastOkAt: okNow ? new Date().toISOString() : prevHealth.lastOkAt || null,
+}
+
 const out = {
   schema: 1,
   updatedAt: new Date().toISOString(),
   source: 'github-actions',
+  health,
   items,
 }
 writeFileSync(OUT, `${JSON.stringify(out, null, 2)}\n`, 'utf8')

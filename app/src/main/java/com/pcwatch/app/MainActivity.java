@@ -188,7 +188,12 @@ public class MainActivity extends Activity {
                             + (item.isNull("lastGoodPrice") ? "" : "\n上次价格 ¥" + item.optInt("lastGoodPrice"));
                 }
                 prefs().edit().putString("lastText", shown).putString("lastAt", root.optString("updatedAt")).apply();
-                ui.post(() -> result.setText(shown));
+                JSONObject health = root.optJSONObject("health");
+                String status = health == null ? "" : health.optString("status");
+                String warn = "ok".equals(status) || status.isEmpty()
+                        ? ""
+                        : (("fail".equals(status) ? "\n⚠ 数据源连续失败，价格可能已过期" : "\n⚠ 数据源异常，价格可能不是最新"));
+                ui.post(() -> result.setText(shown + warn));
                 setStatus("数据时间 " + root.optString("updatedAt"));
             } catch (Exception e) {
                 // 断网/数据源未就绪：显示上次结果，绝不留白屏
