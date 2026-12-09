@@ -48,12 +48,12 @@ public class MainActivity extends Activity {
         mark.setShowBackground(false);
         brandRow.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
 
-        TextView brand = new TextView(this);
-        brand.setText("  好物盯盘");
-        brand.setTextSize(15f);
-        brand.setTextColor(INK);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brandRow.addView(brand);
+        TextView brandName = new TextView(this);
+        brandName.setText("  好物盯盘");
+        brandName.setTextSize(15f);
+        brandName.setTextColor(INK);
+        brandName.setTypeface(Typeface.DEFAULT_BOLD);
+        brandRow.addView(brandName);
         brandRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         TextView ver = new TextView(this);
