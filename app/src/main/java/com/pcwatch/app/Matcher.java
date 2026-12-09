@@ -2,89 +2,86 @@ package com.pcwatch.app;
 
 import org.json.JSONObject;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 抓取结果校验：搜索结果里取"标题真的匹配该型号"的条目再取最低价。
- * 这一步是防止"4070 搜出 4060 / 水冷头 / 二手"这类错误报价的核心。
+ * 抓取结果校验：只接受「标题真的匹配该型号」的条目，再取最低价。
+ * 这是防止「搜 4070 出 4060 / 水冷头 / 二手」的核心。
+ * 规则表统一用扁平数组：{型号, 干扰项1, 干扰项2, ...}
  */
 public class Matcher {
 
-    /** 通用排除词：二手、配件、非同代型号 */
     private static final String[] EXCLUDE = {
             "二手", "拆机", "矿卡", "维修", "配件", "水冷头", "水冷块", "散热器", "散热片",
-            "支架", "转接", "延长线", "主板", "套装", "整机", "笔记本", "显卡坞", "坞站",
-            "模型", "手办", "贴纸", "海报", "发票"
+            "支架", "转接", "延长线", "主板", "套装", "整机", "笔记本", "显卡坞", "模型", "手办", "贴纸"
     };
 
-    /** 型号相近但不同代：搜 4070 时不能要 4060/4070Ti/4080 */
+    /** 每行：{型号关键词, 该型号的近似干扰型号...} */
     private static final String[][] CONFUSABLE = {
-            {"4070", new String[]{"4060", "4070ti", "4070ti super", "4080", "4090", "5070", "5060", "3070", "3080", "4070 laptop", "移动版"}},
-            {"4060", new String[]{"4070", "4050", "3060", "4060ti", "5060"}},
-            {"5070", new String[]{"5080", "5090", "4070", "5060", "5070ti"}},
-            {"9800x3d", new String[]{"7800x3d", "9700x", "9600x", "9950x", "9900x"}},
-            {"7800x3d", new String[]{"9800x3d", "7700x", "7600", "5800x3d"}}
+            {"4070", "4060", "4070ti", "4080", "4090", "5070", "5060", "3070", "3080", "移动版"},
+            {"4060", "4070", "4050", "3060", "4060ti", "5060"},
+            {"5070", "5080", "5090", "4070", "5060", "5070ti"},
+            {"9800x3d", "7800x3d", "9700x", "9600x", "9950x", "9900x"},
+            {"7800x3d", "9800x3d", "7700x", "7600", "5800x3d"}
     };
 
-    /** 价格合理区间（元）：超出即判为异常报价，直接丢弃 */
-    private static final Object[][] RANGE = {
-            {"9800x3d", 2000, 5000},
-            {"7800x3d", 1500, 4000},
-            {"4070 super", 2500, 7000},
-            {"4070", 2000, 6500},
-            {"4060", 1200, 3500},
-            {"5060", 1500, 4000},
-            {"5070", 3000, 8000},
-            {"5080", 6000, 15000},
-            {"5090", 12000, 30000},
-            {"ddr5", 200, 3000},
-            {"tiplus7100", 300, 2000},
-            {"990 pro", 400, 2500}
+    /** 每行：{型号关键词, 最低价, 最高价} */
+    private static final String[][] RANGE = {
+            {"9800x3d", "2000", "5000"},
+            {"7800x3d", "1500", "4000"},
+            {"4070 super", "2500", "7000"},
+            {"4070", "2000", "6500"},
+            {"4060", "1200", "3500"},
+            {"5060", "1500", "4000"},
+            {"5070", "3000", "8000"},
+            {"5080", "6000", "15000"},
+            {"5090", "12000", "30000"},
+            {"ddr5", "200", "3000"},
+            {"tiplus7100", "300", "2000"},
+            {"990 pro", "400", "2500"}
     };
 
-    /** 判断一条搜索结果是否真的匹配该商品关键词 */
     public static boolean accept(String keyword, String title, int price) {
         if (title == null || title.trim().isEmpty()) return false;
-        String t = title.toLowerCase().replace(" ", "");
-        String k = keyword.toLowerCase();
+        final String k = keyword.toLowerCase();
+        final String kc = k.replace(" ", "");
+        final String tl = title.toLowerCase();
+        final String tc = tl.replace(" ", "");
 
         for (String bad : EXCLUDE) if (title.contains(bad)) return false;
-        if (title.contains("二手") || title.contains("拆机")) return false;
 
-        for (String[] pair : CONFUSABLE) {
-            if (k.contains(pair[0]) && k.indexOf(pair[0]) >= 0) {
-                for (String bad : pair[1]) {
-                    if (t.contains(bad.replace(" ", "")) && !k.replace(" ", "").contains(bad.replace(" ", ""))) {
-                        return false;
-                    }
-                }
+        for (String[] row : CONFUSABLE) {
+            if (!kc.contains(row[0])) continue;
+            for (int i = 1; i < row.length; i++) {
+                String bad = row[i];
+                if (kc.contains(bad)) continue;          // 关键词本身就含这个型号，跳过
+                if (tc.contains(bad)) return false;      // 标题里出现了别的型号
             }
         }
 
-        // 关键词里的型号数字必须出现在标题里
-        String num = firstNumber(k);
-        if (num != null && !t.contains(num)) return false;
+        // 关键词里的主要数字必须出现在标题里
+        String num = firstNumber(kc);
+        if (num != null && !tc.contains(num)) return false;
 
-        // 关键词里的字母系列号（如 super / x3d / pro）
-        for (String token : new String[]{"super", "x3d", "pro", "ti", "plus", "oc"}) {
-            if (k.contains(token) && !t.contains(token)) return false;
+        // 系列后缀必须一致
+        String[] suffixes = {"super", "x3d", "pro", "ti", "plus"};
+        for (String s : suffixes) {
+            if (kc.contains(s) && !tc.contains(s)) return false;
         }
 
-        // 价格区间校验
-        for (Object[] r : RANGE) {
-            if (k.contains((String) r[0])) {
-                int lo = (Integer) r[1];
-                int hi = (Integer) r[2];
-                if (price < lo || price > hi) return false;
-            }
+        for (String[] row : RANGE) {
+            if (!kc.contains(row[0])) continue;
+            int lo = Integer.parseInt(row[1]);
+            int hi = Integer.parseInt(row[2]);
+            if (price < lo || price > hi) return false;
         }
         return true;
     }
 
     private static String firstNumber(String s) {
         StringBuilder sb = new StringBuilder();
-        for (char c : s.toCharArray()) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
             if (Character.isDigit(c)) sb.append(c);
             else if (sb.length() >= 4) break;
             else sb.setLength(0);
@@ -92,16 +89,15 @@ public class Matcher {
         return sb.length() >= 4 ? sb.toString() : null;
     }
 
-    /** 从候选列表里挑出合格的最低报价 */
+    /** 从候选里挑出合格的最低报价 */
     public static JSONObject pickLowest(String keyword, List<JSONObject> candidates) {
         JSONObject best = null;
         int bestPrice = Integer.MAX_VALUE;
         int accepted = 0;
         for (JSONObject c : candidates) {
             int price = c.optInt("price");
-            String title = c.optString("title");
             if (price <= 0) continue;
-            if (!accept(keyword, title, price)) continue;
+            if (!accept(keyword, c.optString("title"), price)) continue;
             accepted++;
             if (price < bestPrice) { bestPrice = price; best = c; }
         }
@@ -113,6 +109,4 @@ public class Matcher {
         }
         return best;
     }
-
-    public static List<JSONObject> emptyList() { return new ArrayList<>(); }
 }

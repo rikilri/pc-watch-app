@@ -87,7 +87,15 @@ for (const c of cases) {
   if (got !== c.want) errors.push(`型号校验：${c.why} —— 「${c.title}」期望 ${c.want} 实得 ${got}`)
 }
 
-// ── 3. Matcher.java 是否真的覆盖这些规则 ────
+// ── 3. Matcher.java 结构守则：禁止嵌套数组字面量（曾导致编译失败） ────
+if (matcherSrc.includes('new String[]{')) {
+  errors.push('Matcher.java 使用了嵌套数组字面量（new String[]{...}），必须改成扁平 String[][]')
+}
+for (const token of ['CONFUSABLE', 'RANGE', 'EXCLUDE', 'pickLowest']) {
+  if (!matcherSrc.includes(token)) errors.push(`Matcher.java 缺少规则表：${token}`)
+}
+
+// ── 3b. Matcher.java 是否真的覆盖这些规则 ────
 for (const token of ['EXCLUDE', 'CONFUSABLE', 'RANGE', 'pickLowest']) {
   if (!matcherSrc.includes(token)) errors.push(`Matcher.java 缺少关键规则：${token}`)
 }
