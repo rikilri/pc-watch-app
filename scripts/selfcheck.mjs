@@ -52,20 +52,28 @@ const main = read(SRC + 'MainActivity.java');
 if (!main) {
   errors.push('MainActivity.java 缺失');
 } else {
-  const required = ['大盘形势', '今日最低价', '较昨日', '昨日均价', '本周低点', '区间振幅',
-                    '历史底价', '底价差价', '价格曲线', '年度', '月度', '周度',
-                    '下周形势', '最低价商品', '容量 / 尺寸', '直达商品页', '复制链接', '刷新'];
+  const required = ['比价引擎', '开始比价', '全网最低', '去购买', '品牌', '输入'];
   for (const r of required) {
-    if (!main.includes(r)) errors.push(`功能页壳子缺少「${r}」`);
+    if (!main.includes(r)) errors.push(`功能页缺少「${r}」`);
   }
-  // 壳子阶段不允许把抓取逻辑塞回主页
-  for (const banned of ['WebView', 'PriceService', 'CookieManager', 'evaluateJavascript']) {
-    if (main.includes(banned)) errors.push(`功能页壳子不应包含抓取逻辑：${banned}`);
+  // 比价引擎阶段：允许纯逻辑，禁止任何网络抓取
+  for (const banned of ['WebView', 'PriceService', 'CookieManager', 'evaluateJavascript',
+                       'HttpURLConnection', 'java.net', 'OkHttp']) {
+    if (main.includes(banned)) errors.push(`功能页不应包含网络抓取逻辑：${banned}`);
   }
-  notes.push('功能页为静态壳子（示例数据）');
+  notes.push('功能页 = 比价引擎（假数据，未接真实数据源）');
 }
 
-// ── 4) 清单完整性 ──
+// ── 4) 引擎类存在性 ──
+const eng = SRC + 'engine/';
+for (const cls of ['Product', 'SpecQuery', 'Brands', 'SpecEngine', 'CompareEngine', 'DemoData']) {
+  if (!existsSync(eng + cls + '.java')) errors.push(`引擎类缺失：${cls}.java`);
+}
+if (!read(SRC + 'MainActivity.java').includes('CompareEngine.rank')) {
+  errors.push('MainActivity 未调用 CompareEngine.rank（比价引擎未接入界面）');
+}
+
+// ── 5) 清单完整性 ──
 const manifest = read('app/src/main/AndroidManifest.xml');
 for (const a of ['.SplashActivity', '.LoginActivity', '.MainActivity']) {
   if (!manifest.includes(a)) errors.push(`Manifest 缺少 ${a}`);
