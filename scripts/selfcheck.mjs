@@ -72,7 +72,8 @@ for (const f of readdirSync(javaDir)) {
 
 // ── 1d. lambda 里不得复用外层同名变量（曾导致编译失败） ────
 const svcSrc = rf('app/src/main/java/com/pcwatch/app/PriceService.java', 'utf8')
-const lambdaShadow = /fetchSequential\(final List<String> products, final int i\)[\s\S]*?for \(int i =/.test(svcSrc)
+const lambdaBlock = svcSrc.split('fetchProduct(kw, platforms -> {')[1] || ''
+const lambdaShadow = /for \(int i =/.test(lambdaBlock.split('});')[0])
 if (lambdaShadow) errors.push('PriceService: lambda 内复用了外层变量 i，会导致编译失败')
 
 // ── 2. 型号校验器（核心防错） ────────────────
