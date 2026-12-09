@@ -255,7 +255,8 @@ public class LoginDialog extends Dialog {
             + "    var k=((e.name||'')+(e.id||'')+(e.placeholder||'')+(e.className||'')).toLowerCase();"
             + "    return /checkcode|\\u56fe\\u7247\\u9a8c\\u8bc1|imgcode/.test(k)&&vis(e);});}"
             + "function step1(){mark('start');"
-            + "  if(!pickPhone()){var r=clickText(/^(\\u624b\\u673a\\u53f7\\u767b\\u5f55|\\u9a8c\\u8bc1\\u7801\\u767b\\u5f55|\\u77ed\\u4fe1\\u767b\\u5f55)$/,10);if(r)didTab=true;}}"
+            + "  if(!pickPhone()){var r=clickText(/^(\\u624b\\u673a\\u767b\\u5f55|\\u624b\\u673a\\u53f7\\u767b\\u5f55|\\u624b\\u673a\\u53f7\\u7801\\u767b\\u5f55|\\u9a8c\\u8bc1\\u7801\\u767b\\u5f55|\\u77ed\\u4fe1\\u767b\\u5f55|\\u624b\\u673a\\u53f7\\u5feb\\u6377\\u767b\\u5f55)$/,12);if(r)didTab=true;"
+            + "    else{var r2=clickText(/\\u624b\\u673a.*\\u767b\\u5f55/,8);if(r2)didTab=true;}}}"
             + "function step2(){var i=pickPhone();if(!i){mark('noinput');return;}"
             + "  if((i.value||'').length>=11){mark('filled');return;}"
             + "  var got=nativeSet(i,P);"
@@ -271,6 +272,8 @@ public class LoginDialog extends Dialog {
             + "setTimeout(step4,3800);"
             + "setTimeout(function(){step2();},4600);"
             + "setTimeout(function(){var i=pickPhone();if(i&&(i.value||'').length<11)step2();},6200);"
+            + "setTimeout(function(){var t=(document.body&&document.body.innerText)||'';"
+            + "  if(/\\u672a\\u901a\\u8fc7\\u5b89\\u5168\\u98ce\\u9669\\u6838\\u9a8c|\\u8bf7\\u66f4\\u6362\\u5176\\u4ed6\\u624b\\u673a\\u53f7\\u7801/.test(t))mark('riskblock');},7000);"
             + "return 'ok';})()";
     }
 
