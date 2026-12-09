@@ -110,6 +110,14 @@ public class MainActivity extends Activity {
         View spacer = new View(this);
         brandRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
+        TextView searchTop = new TextView(this);
+        searchTop.setText("搜索");
+        searchTop.setTextColor(MUTED);
+        searchTop.setTextSize(13f);
+        searchTop.setPadding(dp(10), dp(6), dp(10), dp(6));
+        searchTop.setOnClickListener(v -> openSearch());
+        brandRow.addView(searchTop);
+
         TextView refreshTop = new TextView(this);
         refreshTop.setText("刷新");
         refreshTop.setTextColor(MUTED);
@@ -664,6 +672,75 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             Toast.makeText(this, "启动失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** 关键词 → 候选列表（离线知识库）→ 选中即加入盯盘 */
+    private void openSearch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(8));
+
+        final EditText input = new EditText(this);
+        input.setHint("输入型号关键词，如 9800X3D / 4070 / DDR5");
+        input.setTextColor(TEXT);
+        input.setTextSize(15f);
+        box.addView(input);
+
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(list);
+        LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(300));
+        svlp.topMargin = dp(8);
+        box.addView(sv, svlp);
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("添加盯盘商品")
+                .setView(box)
+                .setNegativeButton("关闭", null)
+                .create();
+
+        final Runnable render = new Runnable() {
+            @Override public void run() {
+                list.removeAllViews();
+                java.util.List<Kb.Item> hits = Kb.search(MainActivity.this, input.getText().toString(), 12);
+                if (hits.isEmpty()) {
+                    TextView t = new TextView(MainActivity.this);
+                    t.setText("本地库里没有匹配项，可直接用这个关键词去平台搜");
+                    t.setTextSize(12f);
+                    t.setTextColor(MUTED);
+                    list.addView(t);
+                }
+                for (final Kb.Item it : hits) {
+                    TextView row = new TextView(MainActivity.this);
+                    row.setText(it.name + "\n" + it.key + " · " + it.cat);
+                    row.setTextSize(14f);
+                    row.setTextColor(TEXT);
+                    row.setPadding(dp(8), dp(10), dp(8), dp(10));
+                    row.setOnClickListener(v -> {
+                        store.addProduct(it.key);
+                        select(it.key);
+                        dlg.dismiss();
+                        new android.os.Handler(getMainLooper()).postDelayed(() -> triggerFetch(), 400);
+                    });
+                    list.addView(row);
+                    View line = new View(MainActivity.this);
+                    line.setBackgroundColor(STROKE);
+                    list.addView(line, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                }
+            }
+        };
+
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s1, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s1, int a, int b, int c) { render.run(); }
+            public void afterTextChanged(android.text.Editable e) { }
+        });
+        render.run();
+        dlg.show();
+        input.requestFocus();
     }
 
     private void addProduct() {
