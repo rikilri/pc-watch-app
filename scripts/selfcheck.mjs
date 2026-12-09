@@ -70,6 +70,11 @@ for (const f of readdirSync(javaDir)) {
   }
 }
 
+// ── 1d. lambda 里不得复用外层同名变量（曾导致编译失败） ────
+const svcSrc = rf('app/src/main/java/com/pcwatch/app/PriceService.java', 'utf8')
+const lambdaShadow = /fetchSequential\(final List<String> products, final int i\)[\s\S]*?for \(int i =/.test(svcSrc)
+if (lambdaShadow) errors.push('PriceService: lambda 内复用了外层变量 i，会导致编译失败')
+
 // ── 2. 型号校验器（核心防错） ────────────────
 function acceptJd(keyword, title, price) {
   // 与 Matcher.java 同规则的最小 JS 复刻，用于离线回归

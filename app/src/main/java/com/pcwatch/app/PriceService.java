@@ -85,8 +85,8 @@ public class PriceService extends Service {
             store.saveResult(kw, platforms);
             int lowest = Integer.MAX_VALUE;
             try {
-                for (int i = 0; i < platforms.length(); i++) {
-                    JSONObject o = platforms.optJSONObject(i);
+                for (int k = 0; k < platforms.length(); k++) {
+                    JSONObject o = platforms.optJSONObject(k);
                     if (o != null && o.optBoolean("buyable")) lowest = Math.min(lowest, o.optInt("price"));
                 }
             } catch (Exception ignore) { }
