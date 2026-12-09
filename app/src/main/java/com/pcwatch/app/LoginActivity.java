@@ -111,6 +111,16 @@ public class LoginActivity extends Activity {
         root.addView(skip, klp);
         skip.setOnClickListener(v -> goMain());
 
+        TextView verLabel = new TextView(this);
+        verLabel.setText("v" + versionName());
+        verLabel.setTextSize(10f);
+        verLabel.setTextColor(Color.parseColor("#B4B9C8"));
+        verLabel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = dp(14);
+        root.addView(verLabel, vlp);
+
         setContentView(scroll);
         renderRows();
         requestPhonePermission();
@@ -267,6 +277,12 @@ public class LoginActivity extends Activity {
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) { return "?"; }
+    }
 
     private void requestPhonePermission() {
         try {
