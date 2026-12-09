@@ -83,6 +83,14 @@ public class PriceService extends Service {
         final String kw = products.get(i);
         fetcher.fetchProduct(kw, platforms -> {
             store.saveResult(kw, platforms);
+            int lowest = Integer.MAX_VALUE;
+            try {
+                for (int i = 0; i < platforms.length(); i++) {
+                    JSONObject o = platforms.optJSONObject(i);
+                    if (o != null && o.optBoolean("buyable")) lowest = Math.min(lowest, o.optInt("price"));
+                }
+            } catch (Exception ignore) { }
+            if (lowest != Integer.MAX_VALUE) store.appendHistory(kw, lowest);
             alertIfCheaper(kw, platforms);
             fetchSequential(products, i + 1);
         });

@@ -80,6 +80,23 @@ public class Store {
         } catch (Exception ignore) { }
     }
 
+    /** 追加一次历史价格（最多保留 30 次） */
+    public void appendHistory(String kw, int price) {
+        if (price <= 0) return;
+        try {
+            JSONArray a = new JSONArray(sp.getString("hist|" + kw, "[]"));
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < a.length(); i++) out.put(a.getDouble(i));
+            out.put(price);
+            while (out.length() > 30) {
+                JSONArray t = new JSONArray();
+                for (int i = 1; i < out.length(); i++) t.put(out.getDouble(i));
+                out = t;
+            }
+            sp.edit().putString("hist|" + kw, out.toString()).apply();
+        } catch (Exception ignore) { }
+    }
+
     // ── 设置 ────────────────────────────────────
     public int intervalMinutes() { return sp.getInt("intervalMin", 60); }
     public void setIntervalMinutes(int m) { sp.edit().putInt("intervalMin", m).apply(); }

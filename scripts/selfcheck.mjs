@@ -121,7 +121,9 @@ for (const token of ['EXCLUDE', 'CONFUSABLE', 'RANGE', 'pickLowest']) {
 for (const perm of ['FOREGROUND_SERVICE_DATA_SYNC', 'POST_NOTIFICATIONS', 'INTERNET']) {
   if (!manifest.includes(perm)) errors.push(`Manifest 缺少权限：${perm}`)
 }
-if (!mainSrc.includes('shouldOverrideUrlLoading')) errors.push('缺少自定义 scheme 拦截，拼多多登录页会报错')
+if (!loginSrc.includes('shouldOverrideUrlLoading') && !matcherSrc.includes('shouldOverrideUrlLoading')) {
+  errors.push('缺少自定义 scheme 拦截，拼多多等页面会报 ERR_UNKNOWN_URL_SCHEME')
+}
 
 // ── 5. 数据新鲜度（可选） ───────────────────
 if (existsSync('data/prices.json')) {
