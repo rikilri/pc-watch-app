@@ -77,6 +77,15 @@ public class MainActivity extends Activity {
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         brandRow.addView(brand);
         brandRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView searchTop = new TextView(this);
+        searchTop.setText("检索");
+        searchTop.setTextSize(13f);
+        searchTop.setTextColor(TEAL);
+        searchTop.setTypeface(Typeface.DEFAULT_BOLD);
+        searchTop.setPadding(dp(8), dp(6), dp(8), dp(6));
+        searchTop.setOnClickListener(v -> startActivity(new android.content.Intent(this, SearchActivity.class)));
+        brandRow.addView(searchTop);
+
         TextView ver = new TextView(this);
         ver.setText("v" + versionName());
         ver.setTextSize(11f);
