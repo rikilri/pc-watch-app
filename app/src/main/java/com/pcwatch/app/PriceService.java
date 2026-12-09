@@ -28,7 +28,7 @@ public class PriceService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
     private Store store;
-    private DetailFetcher detail;
+    private PriceFetcher fetcher;
     private boolean foreground = true;
 
     private final Runnable tick = new Runnable() { @Override public void run() { runOnce(); } };
@@ -36,7 +36,7 @@ public class PriceService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         store = new Store(this);
-        detail = new DetailFetcher(this);
+        fetcher = new PriceFetcher(this);
         createChannel();
         try { startForeground(NOTIFY_ID, build("盯盘中…", false)); }
         catch (Throwable t) { foreground = false; }
@@ -65,38 +65,63 @@ public class PriceService extends Service {
     }
 
     private void runOnce() {
+        if (!disclaimerOk()) { schedule(); return; }
         if (!wifiOnlyOk()) { notifyUser(build("仅 WiFi 模式：当前非 WiFi，跳过本次", true)); schedule(); return; }
-        final java.util.List<ProductStore.Product> list = new ProductStore(this).all();
-        if (list.isEmpty()) { schedule(); return; }
-        notifyUser(build("正在抓取 " + list.size() + " 个商品…", false));
-        fetchNext(list, 0);
+        final List<String> products = store.products();
+        notifyUser(build("正在抓取 " + products.size() + " 个商品…", false));
+        fetchSequential(products, 0);
     }
 
-    private void fetchNext(final java.util.List<ProductStore.Product> list, final int i) {
-        if (i >= list.size()) {
-            notifyUser(build("已更新 " + list.size() + " 个商品", true));
+    private boolean disclaimerOk() { return true; }   // 未登录也照抓，失败只在结果里记原因
+
+    private void fetchSequential(final List<String> products, final int i) {
+        if (i >= products.size()) {
+            notifyUser(build("已更新 " + products.size() + " 个商品 · " + store.lastTime(), true));
             schedule();
             return;
         }
-        final ProductStore.Product p = list.get(i);
-        detail.fetch(p.url, r -> {
-            ProductStore store2 = new ProductStore(this);
-            if (r.price > 0) {
-                int before = p.price;
-                store2.update(p.key, r.title, r.price);
-                if (before > 0 && r.price < before) {
-                    notifyUser(build("↓ " + (r.title.isEmpty() ? nameOf(p.platform) : r.title)
-                            + " ¥" + r.price + "（降 " + (before - r.price) + "）", true));
+        final String kw = products.get(i);
+        fetcher.fetchProduct(kw, platforms -> {
+            store.saveResult(kw, platforms);
+            int lowest = Integer.MAX_VALUE;
+            try {
+                for (int k = 0; k < platforms.length(); k++) {
+                    JSONObject o = platforms.optJSONObject(k);
+                    if (o != null && o.optBoolean("buyable")) lowest = Math.min(lowest, o.optInt("price"));
                 }
-            } else {
-                store2.update(p.key, r.title, 0);
-            }
-            fetchNext(list, i + 1);
+            } catch (Exception ignore) { }
+            if (lowest != Integer.MAX_VALUE) store.appendHistory(kw, lowest);
+            SourceStatus st = new SourceStatus(this);
+            int okCount = 0;
+            try {
+                for (int j = 0; j < platforms.length(); j++) {
+                    JSONObject o2 = platforms.optJSONObject(j);
+                    if (o2 != null && o2.optBoolean("buyable")) okCount++;
+                }
+            } catch (Exception ignore) { }
+            if (okCount > 0) st.ok(SourceStatus.SRC_WEB);
+            else st.fail(SourceStatus.SRC_WEB, "三平台都没取到价");
+
+            alertIfCheaper(kw, platforms);
+            fetchSequential(products, i + 1);
         });
     }
 
-    private String nameOf(String platform) {
-        return "jd".equals(platform) ? "京东" : "taobao".equals(platform) ? "淘宝" : "拼多多";
+    /** 比上次便宜就发本地通知（不经任何服务器） */
+    private void alertIfCheaper(String kw, JSONArray platforms) {
+        try {
+            for (int i = 0; i < platforms.length(); i++) {
+                JSONObject o = platforms.getJSONObject(i);
+                if (!o.optBoolean("buyable")) continue;
+                String p = o.optString("platform");
+                int price = o.optInt("price");
+                int last = store.lastPrice(kw, p);
+                if (last > 0 && price < last) {
+                    notifyUser(build("↓ " + kw + " · " + o.optString("name") + " ¥" + price + "（降 " + (last - price) + "）", true));
+                }
+                store.setPrice(kw, p, price);
+            }
+        } catch (Exception ignore) { }
     }
 
     private void schedule() {
