@@ -124,7 +124,11 @@ public class LoginDialog extends Dialog {
             @Override public void onPageFinished(WebView v, String u) {
                 step("页面已加载");
                 if (!auto || phone == null) return;
-                v.evaluateJavascript(injector(phone), value -> step("注入完成"));
+                v.evaluateJavascript(injector(phone), value -> step("自动流程已启动"));
+                v.postDelayed(() -> v.evaluateJavascript("document.title", t -> {
+                    String s2 = t == null ? "" : t.replace("\"", "");
+                    if (s2.startsWith("HW|")) step("进度：" + s2.substring(3));
+                }), 6200);
             }
         });
         web.loadUrl(url);
@@ -233,13 +237,14 @@ public class LoginDialog extends Dialog {
             + "function step3(){if(didAgree)return;if(tickAgree()){didAgree=true;mark('agreed');}}"
             + "function step4(){if(didSend)return;var r=clickText(/\\u83b7\\u53d6\\u77ed\\u4fe1\\u9a8c\\u8bc1\\u7801|\\u83b7\\u53d6\\u9a8c\\u8bc1\\u7801|\\u53d1\\u9001\\u77ed\\u4fe1|\\u53d1\\u9001\\u9a8c\\u8bc1\\u7801|\\u514d\\u8d39\\u83b7\\u53d6/,16);"
             + "  if(r){didSend=true;mark('sent:'+r);}else{mark('nosend');}}"
-            + "setTimeout(step1,600);"
-            + "setTimeout(step2,1600);"
-            + "setTimeout(step3,2500);"
-            + "setTimeout(step2,3000);"
-            + "setTimeout(step4,3600);"
-            + "setTimeout(function(){step2();},4400);"
-            + "setTimeout(function(){var i=pickPhone();if(i&&(i.value||'').length<11)step2();},6000);"
+            + "setTimeout(step3,500);"
+            + "setTimeout(step1,1100);"
+            + "setTimeout(step2,1900);"
+            + "setTimeout(step3,2600);"
+            + "setTimeout(step2,3100);"
+            + "setTimeout(step4,3800);"
+            + "setTimeout(function(){step2();},4600);"
+            + "setTimeout(function(){var i=pickPhone();if(i&&(i.value||'').length<11)step2();},6200);"
             + "return 'ok';})()";
     }
 
