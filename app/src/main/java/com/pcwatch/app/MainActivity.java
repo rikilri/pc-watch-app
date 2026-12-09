@@ -404,9 +404,18 @@ public class MainActivity extends Activity {
         }
 
         if (lowRow == null) {
-            heroPrice.setText("—");
-            heroDelta.setText("尚未抓取 · 点下方「抓取最低价」");
-            heroMeta.setText("今日最低价");
+            java.util.List<long[]> hist = store.history(current, 0);
+            if (!hist.isEmpty()) {
+                int lastP = (int) hist.get(hist.size() - 1)[1];
+                heroPrice.setText("¥" + lastP);
+                heroDelta.setText("本次未抓到 · 显示上次记录");
+                heroDelta.setTextColor(MUTED);
+                heroMeta.setText("上次抓取");
+            } else {
+                heroPrice.setText("—");
+                heroDelta.setText("正在后台抓取，通常 30~60 秒");
+                heroMeta.setText("今日最低价");
+            }
         } else {
             heroPrice.setText("¥" + low);
             int prev = store.lastPrice(current, lowRow.optString("platform"));

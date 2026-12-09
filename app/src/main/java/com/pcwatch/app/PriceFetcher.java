@@ -157,7 +157,11 @@ public class PriceFetcher {
                 JSONObject best = Matcher.pickLowest(keyword, cands, platform);
                 if (best == null) {
                     o.put("price", JSONObject.NULL); o.put("buyable", false);
-                    o.put("reason", "无「自营/旗舰店/百亿补贴」的匹配商品（共 " + cands.size() + " 条候选）");
+                    if (cands.isEmpty()) {
+                        o.put("reason", "页面没加载出商品（可能需要登录 / 被风控拦截）");
+                    } else {
+                        o.put("reason", "有 " + cands.size() + " 条候选，但没有匹配该型号的");
+                    }
                 } else {
                     o.put("price", best.optInt("price")); o.put("buyable", true);
                     String shop = best.optString("blob");
