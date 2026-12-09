@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
 }
 
+// 固定签名：所有版本用同一套 keystore，保证能覆盖安装（不必卸载）
 android {
     namespace = "com.pcwatch.app"
     compileSdk = 34
@@ -10,13 +11,27 @@ android {
         applicationId = "com.pcwatch.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // 每次 CI 构建自增，安装器才认作"新版本"可覆盖
+        versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+        versionName = "1.0.${System.getenv("BUILD_NUMBER") ?: "1"}"
+    }
+
+    signingConfigs {
+        create("stable") {
+            storeFile = file("../keystore/haowu.jks")
+            storePassword = "haowu2026"
+            keyAlias = "haowu"
+            keyPassword = "haowu2026"
+        }
     }
 
     buildTypes {
-        release {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stable")
+        }
+        getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 
