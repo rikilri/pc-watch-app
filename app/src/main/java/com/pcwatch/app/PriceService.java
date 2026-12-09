@@ -85,7 +85,7 @@ public class PriceService extends Service {
                 int before = p.price;
                 store2.update(p.key, r.title, r.price);
                 if (before > 0 && r.price < before) {
-                    notifyUser(build("↓ " + (r.title.isEmpty() ? p.platformName() : r.title)
+                    notifyUser(build("↓ " + (r.title.isEmpty() ? nameOf(p.platform) : r.title)
                             + " ¥" + r.price + "（降 " + (before - r.price) + "）", true));
                 }
             } else {
@@ -93,6 +93,10 @@ public class PriceService extends Service {
             }
             fetchNext(list, i + 1);
         });
+    }
+
+    private String nameOf(String platform) {
+        return "jd".equals(platform) ? "京东" : "taobao".equals(platform) ? "淘宝" : "拼多多";
     }
 
     private void schedule() {
