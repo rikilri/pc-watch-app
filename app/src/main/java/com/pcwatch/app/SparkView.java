@@ -61,13 +61,15 @@ public class SparkView extends View {
 
         float min = values[0], max = values[0];
         for (float v : values) { if (v < min) min = v; if (v > max) max = v; }
-        if (max - min < 0.001f) { max = min + 1; }
+        boolean flat = (max - min) < 0.001f;
+        if (flat) { max = min + 1; }
 
         Path p = new Path();
         float stepX = (w - pad * 2) / (values.length - 1);
+        float midY = h / 2f;
         for (int i = 0; i < values.length; i++) {
             float x = pad + stepX * i;
-            float y = h - pad - (values[i] - min) / (max - min) * (h - pad * 2);
+            float y = flat ? midY : (h - pad - (values[i] - min) / (max - min) * (h - pad * 2));
             if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
         }
         canvas.drawPath(p, line);
@@ -83,7 +85,7 @@ public class SparkView extends View {
 
         // 末端点
         float lastX = w - pad;
-        float lastY = h - pad - (values[values.length - 1] - min) / (max - min) * (h - pad * 2);
+        float lastY = flat ? midY : (h - pad - (values[values.length - 1] - min) / (max - min) * (h - pad * 2));
         canvas.drawCircle(lastX, lastY, 5f, dot);
     }
 }

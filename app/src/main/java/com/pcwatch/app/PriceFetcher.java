@@ -51,7 +51,7 @@ public class PriceFetcher {
             + "  }"
             + "}"
             + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
-            + "return JSON.stringify({masked:masked,items:out});"
+            + "return JSON.stringify({masked:masked,len:t.length,items:out});"
             + "})()";
 
     private final Context ctx;
@@ -145,8 +145,10 @@ public class PriceFetcher {
             boolean masked = r.optBoolean("masked");
             o.put("platform", platform);
             o.put("name", name);
+            int pageLen = r.optInt("len");
             if (masked) {
-                o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "需要登录");
+                o.put("price", JSONObject.NULL); o.put("buyable", false);
+                o.put("reason", "需要登录（页面提示登录查看价格）");
             } else {
                 JSONArray items = r.optJSONArray("items");
                 java.util.List<JSONObject> cands = new java.util.ArrayList<>();
@@ -158,7 +160,9 @@ public class PriceFetcher {
                 if (best == null) {
                     o.put("price", JSONObject.NULL); o.put("buyable", false);
                     if (cands.isEmpty()) {
-                        o.put("reason", "页面没加载出商品（可能需要登录 / 被风控拦截）");
+                        o.put("reason", pageLen > 0
+                                ? "页面未解析到商品（正文 " + pageLen + " 字，可能被拦或结构变了）"
+                                : "页面打不开（网络或风控拦截）");
                     } else {
                         o.put("reason", "有 " + cands.size() + " 条候选，但没有匹配该型号的");
                     }

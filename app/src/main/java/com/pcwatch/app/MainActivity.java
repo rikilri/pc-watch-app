@@ -457,7 +457,11 @@ public class MainActivity extends Activity {
 
         String amp = (weekLow > 0 && weekHigh > 0)
                 ? String.format(java.util.Locale.US, "%.1f%%", (weekHigh - weekLow) * 100f / weekLow) : "—";
-        String gap = (curPrice > 0 && histLow < Integer.MAX_VALUE) ? "¥" + (curPrice - histLow) : "—";
+        String gap = "—";
+        if (curPrice > 0 && histLow < Integer.MAX_VALUE) {
+            int d2 = curPrice - histLow;
+            gap = d2 == 0 ? "已是底价" : "¥" + d2;
+        }
         kpi("本周低点", weekLow == Integer.MAX_VALUE ? "—" : "¥" + weekLow);
         kpi("区间振幅", amp);
         kpi("历史底价", histLow == Integer.MAX_VALUE ? "—" : "¥" + histLow);
@@ -470,6 +474,7 @@ public class MainActivity extends Activity {
         String fetchState = store.lastTime();
         String meta = rn[range] + "走势 · 已记录 " + cnt + " 次抓取";
         if (cnt < 2) meta += "（再抓 " + (2 - cnt) + " 次成线）";
+        else if (series.length >= 2 && isFlat(series)) meta += "（价格持平）";
         if (fetchState != null && !fetchState.isEmpty()) meta += " · 最近更新 " + fetchState;
         curveMeta.setText(meta);
 
@@ -603,6 +608,11 @@ public class MainActivity extends Activity {
         }
         if (low != Integer.MAX_VALUE) return new float[]{(float) low};
         return new float[0];
+    }
+
+    private boolean isFlat(float[] a) {
+        for (int i = 1; i < a.length; i++) if (Math.abs(a[i] - a[0]) > 0.01f) return false;
+        return true;
     }
 
     private String vendorOf(String kw) {
