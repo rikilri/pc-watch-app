@@ -450,10 +450,28 @@ public class MainActivity extends Activity {
 
         kpiRow.removeAllViews();
         kpiRow.setWeightSum(4f);
-        kpi("本周低点", low == Integer.MAX_VALUE ? "—" : "¥" + low);
-        kpi("区间振幅", "—");
-        kpi("历史底价", "—");
-        kpi("底价差价", "—");
+        java.util.List<long[]> all = store.history(current, 0);
+        long weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
+        int weekLow = Integer.MAX_VALUE, histLow = Integer.MAX_VALUE, weekHigh = 0;
+        for (long[] pt : all) {
+            int p2 = (int) pt[1];
+            if (p2 < histLow) histLow = p2;
+            if (pt[0] >= weekAgo) {
+                if (p2 < weekLow) weekLow = p2;
+                if (p2 > weekHigh) weekHigh = p2;
+            }
+        }
+        int curPrice = low == Integer.MAX_VALUE ? 0 : low;
+        if (weekLow == Integer.MAX_VALUE && curPrice > 0) { weekLow = curPrice; weekHigh = curPrice; }
+        if (histLow == Integer.MAX_VALUE && curPrice > 0) histLow = curPrice;
+
+        String amp = (weekLow > 0 && weekHigh > 0)
+                ? String.format(java.util.Locale.US, "%.1f%%", (weekHigh - weekLow) * 100f / weekLow) : "—";
+        String gap = (curPrice > 0 && histLow < Integer.MAX_VALUE) ? "¥" + (curPrice - histLow) : "—";
+        kpi("本周低点", weekLow == Integer.MAX_VALUE ? "—" : "¥" + weekLow);
+        kpi("区间振幅", amp);
+        kpi("历史底价", histLow == Integer.MAX_VALUE ? "—" : "¥" + histLow);
+        kpi("底价差价", gap);
 
         float[] series = historySeries(current);
         spark.setValues(series);
@@ -470,7 +488,7 @@ public class MainActivity extends Activity {
             float pct = first == 0 ? 0 : (last - first) / first * 100f;
             forecastText.setText((pct < 0 ? "下探中" : pct > 0 ? "上探中" : "横盘")
                     + String.format(Locale.US, " · 期间 %+.1f%%", pct)
-                    + "\n依据已记录的 " + series.length + " 次抓取估算");
+                    + "\n依据已记录的 " + all.size() + " 次抓取估算");
         } else {
             forecastText.setText("累积 2 次以上抓取后给出形势判断");
         }

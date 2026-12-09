@@ -47,9 +47,15 @@ public class SparkView extends View {
         // 基线
         canvas.drawLine(pad, h - pad, w - pad, h - pad, base);
 
-        if (values.length < 2) {
+        if (values.length == 0) {
             float y = h / 2f;
             canvas.drawLine(pad, y, w - pad, y, base);
+            return;
+        }
+        if (values.length == 1) {
+            float y = h / 2f;
+            canvas.drawLine(pad, y, w - pad, y, line);
+            canvas.drawCircle(w - pad, y, 6f, dot);
             return;
         }
 
