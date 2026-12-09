@@ -24,7 +24,8 @@ public class LogoView extends View {
 
     private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cnPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint enPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float progress = 1f;
     private boolean showBadge = true;
 
@@ -38,9 +39,11 @@ public class LogoView extends View {
         ringPaint.setStyle(Paint.Style.STROKE);
         ringPaint.setStrokeWidth(dp(1.6f));
 
-        textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        textPaint.setLetterSpacing(-0.06f);
-        textPaint.setTextAlign(Paint.Align.CENTER);
+        cnPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        cnPaint.setTextAlign(Paint.Align.CENTER);
+        enPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        enPaint.setTextAlign(Paint.Align.CENTER);
+        enPaint.setLetterSpacing(0.22f);
     }
 
     public void setProgress(float p) { progress = Math.max(0f, Math.min(1f, p)); invalidate(); }
@@ -65,14 +68,35 @@ public class LogoView extends View {
             canvas.drawRoundRect(ring, size * 0.24f, size * 0.24f, ringPaint);
         }
 
-        textPaint.setTextSize(size * 0.40f);
-        textPaint.setShader(new LinearGradient(0, 0, w, 0,
-                new int[]{MINT, SKY, CORAL}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-        textPaint.setAlpha((int) (255 * progress));
+        int[] colors = new int[]{MINT, SKY, CORAL};
+        float[] stops = new float[]{0f, 0.55f, 1f};
 
-        Paint.FontMetrics fm = textPaint.getFontMetrics();
-        float baseline = cy - (fm.ascent + fm.descent) / 2f + size * 0.045f * (1f - progress);
-        canvas.drawText("hwdp", cx, baseline, textPaint);
+        // 汉字艺术字「好物」
+        cnPaint.setTextSize(size * 0.33f);
+        cnPaint.setShader(new LinearGradient(cx - size * 0.3f, 0, cx + size * 0.3f, 0,
+                colors, stops, Shader.TileMode.CLAMP));
+        cnPaint.setAlpha((int) (255 * progress));
+        // 略粗：描边同色加粗，做出艺术字的力量感
+        cnPaint.setStyle(Paint.Style.FILL_AND_STROKE);
+        cnPaint.setStrokeWidth(size * 0.006f);
+
+        // 大写「D P」
+        enPaint.setTextSize(size * 0.24f);
+        enPaint.setShader(new LinearGradient(cx - size * 0.2f, 0, cx + size * 0.2f, 0,
+                colors, stops, Shader.TileMode.CLAMP));
+        enPaint.setAlpha((int) (255 * progress));
+
+        Paint.FontMetrics cnFm = cnPaint.getFontMetrics();
+        Paint.FontMetrics enFm = enPaint.getFontMetrics();
+        float cnH = cnFm.descent - cnFm.ascent;
+        float enH = enFm.descent - enFm.ascent;
+        float gap = size * 0.045f;
+        float total = cnH + gap + enH;
+        float top = cy - total / 2f;
+        float lift = size * 0.05f * (1f - progress);
+
+        canvas.drawText("好物", cx, top - cnFm.ascent + lift, cnPaint);
+        canvas.drawText("DP", cx, top + cnH + gap - enFm.ascent + lift, enPaint);
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }

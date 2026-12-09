@@ -50,11 +50,11 @@ const logosSrc = rf('app/src/main/java/com/pcwatch/app/LogoView.java', 'utf8')
 for (const sc of contract.screens || []) {
   const src = sc.id === 'splash' ? splashSrc : sc.id === 'login' ? loginSrc : mainSrc
   for (const str of sc.requiredStrings || []) {
-    const hay = str === 'hwdp' ? logosSrc : src
+    const hay = (str === '好物' || str === 'DP') ? logosSrc : src
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
   }
 }
-if (!logosSrc.contains && !logosSrc.includes('hwdp')) errors.push('LogoView 缺少 hwdp 标识')
+if (!logosSrc.includes('好物') || !logosSrc.includes('DP')) errors.push('LogoView 缺少「好物 / DP」标识')
 if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity')) {
   errors.push('Manifest 未注册启动页/登录页')
 }
