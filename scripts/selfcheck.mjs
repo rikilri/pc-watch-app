@@ -47,8 +47,12 @@ import { readFileSync as rf } from 'node:fs'
 const splashSrc = rf('app/src/main/java/com/pcwatch/app/SplashActivity.java', 'utf8')
 const loginSrc = rf('app/src/main/java/com/pcwatch/app/LoginActivity.java', 'utf8')
 const logosSrc = rf('app/src/main/java/com/pcwatch/app/LogoView.java', 'utf8')
+const authSrc = rf('app/src/main/java/com/pcwatch/app/Auth.java', 'utf8')
+const dlgSrc = rf('app/src/main/java/com/pcwatch/app/LoginDialog.java', 'utf8')
 for (const sc of contract.screens || []) {
-  const src = sc.id === 'splash' ? (rf('app/src/main/java/com/pcwatch/app/SplashView.java','utf8') + splashSrc) : sc.id === 'login' ? loginSrc : mainSrc
+    const src = sc.id === 'splash'
+    ? (rf('app/src/main/java/com/pcwatch/app/SplashView.java','utf8') + splashSrc)
+    : sc.id === 'login' ? (loginSrc + authSrc + dlgSrc) : mainSrc
   for (const str of sc.requiredStrings || []) {
     const hay = (str === '好物' || str === 'DP') ? logosSrc : src
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
@@ -143,7 +147,7 @@ for (const token of ['EXCLUDE', 'CONFUSABLE', 'RANGE', 'pickLowest']) {
 for (const perm of ['FOREGROUND_SERVICE_DATA_SYNC', 'POST_NOTIFICATIONS', 'INTERNET']) {
   if (!manifest.includes(perm)) errors.push(`Manifest 缺少权限：${perm}`)
 }
-if (!loginSrc.includes('shouldOverrideUrlLoading') && !matcherSrc.includes('shouldOverrideUrlLoading')) {
+if (!loginSrc.includes('shouldOverrideUrlLoading') && !dlgSrc.includes('shouldOverrideUrlLoading')) {
   errors.push('缺少自定义 scheme 拦截，拼多多等页面会报 ERR_UNKNOWN_URL_SCHEME')
 }
 

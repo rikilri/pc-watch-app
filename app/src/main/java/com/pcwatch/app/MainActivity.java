@@ -36,13 +36,13 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
 
-    private static final int BG = Color.parseColor("#0C1418");
-    private static final int CARD = Color.parseColor("#132024");
-    private static final int STROKE = Color.parseColor("#1E3A38");
-    private static final int MINT = Color.parseColor("#5EEAD4");
-    private static final int TEAL = Color.parseColor("#0F766E");
-    private static final int TEXT = Color.parseColor("#EAF6F3");
-    private static final int MUTED = Color.parseColor("#7FB8B0");
+    private static final int BG = Color.parseColor("#FAFCFF");
+    private static final int CARD = Color.parseColor("#FFFFFF");
+    private static final int STROKE = Color.parseColor("#EAEEF6");
+    private static final int MINT = Color.parseColor("#F76A96");
+    private static final int TEAL = Color.parseColor("#3A5CC8");
+    private static final int TEXT = Color.parseColor("#1A1C30");
+    private static final int MUTED = Color.parseColor("#8A90A8");
 
     private Store store;
     private String current;
@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
         Button fetch = new Button(this);
         fetch.setText("抓取最低价");
         fetch.setAllCaps(false);
-        fetch.setTextColor(Color.parseColor("#04201C"));
+        fetch.setTextColor(Color.WHITE);
         fetch.setTextSize(15f);
         GradientDrawable fb = new GradientDrawable();
         fb.setColor(MINT);
@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(12.5f);
-        b.setTextColor(active ? Color.parseColor("#04201C") : MUTED);
+        b.setTextColor(active ? Color.WHITE : MUTED);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(active ? MINT : Color.TRANSPARENT);
         bg.setCornerRadius(dp(16));
@@ -404,7 +404,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < rangeTabs.length; i++) {
             Button b = rangeTabs[i];
             boolean active = i == range;
-            b.setTextColor(active ? Color.parseColor("#04201C") : MUTED);
+            b.setTextColor(active ? Color.WHITE : MUTED);
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(active ? MINT : Color.TRANSPARENT);
             bg.setCornerRadius(dp(16));
@@ -529,7 +529,7 @@ public class MainActivity extends Activity {
             TextView badge = new TextView(this);
             badge.setText("最低");
             badge.setTextSize(10f);
-            badge.setTextColor(Color.parseColor("#04201C"));
+            badge.setTextColor(Color.WHITE);
             GradientDrawable bd = new GradientDrawable();
             bd.setColor(MINT);
             bd.setCornerRadius(dp(8));
