@@ -85,16 +85,16 @@ public class LoginActivity extends Activity {
         root.addView(rowsBox, rlp);
 
         // 自动发码开关（默认关：由你自己点发送验证码）
-        android.widget.CheckBox cb = new android.widget.CheckBox(this);
-        cb.setText("自动点击「发送验证码」（实验功能）");
-        cb.setTextSize(12f);
-        cb.setTextColor(SUB);
-        cb.setChecked(autoSendOn());
-        cb.setOnCheckedChangeListener((v, checked) -> setAutoSend(checked));
+        android.widget.CheckBox autoCb = new android.widget.CheckBox(this);
+        autoCb.setText("自动点击「发送验证码」（实验功能）");
+        autoCb.setTextSize(12f);
+        autoCb.setTextColor(SUB);
+        autoCb.setChecked(autoSendOn());
+        autoCb.setOnCheckedChangeListener((v, checked) -> setAutoSend(checked));
         LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cblp.topMargin = dp(18);
-        root.addView(cb, cblp);
+        root.addView(autoCb, cblp);
 
         // 进入
         Button enter = new Button(this);
