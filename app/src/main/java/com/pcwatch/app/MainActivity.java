@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
     }
 
     private String shortTitle(ProductStore.Product p) {
-        String t = p.title == null || p.title.isEmpty() ? p.platformName() + " " + p.itemId : p.title;
+        String t = p.title == null || p.title.isEmpty() ? pname(p.platform) + " " + p.itemId : p.title;
         return t.length() > 12 ? t.substring(0, 12) + "…" : t;
     }
 
@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
             heroDelta.setTextColor(MUTED);
         }
         String yAvg = all.isEmpty() ? "—" : ("¥" + all.get(0)[1]);
-        heroMeta.setText(p.platformName() + " · 昨日均价 " + yAvg
+        heroMeta.setText(pname(p.platform) + " · 昨日均价 " + yAvg
                 + " · " + (p.at > 0 ? timeText(p.at) : "未更新"));
 
         float[] series = new float[hist.size()];
@@ -410,8 +410,8 @@ public class MainActivity extends Activity {
 
         setTagText("vendorValue", vendorOf(p.title));
         setTagText("modelValue", p.title == null || p.title.isEmpty() ? "—" : p.title);
-        setTagText("specValue", p.platformName() + " · ID " + p.itemId);
-        setTagText("bestValue", p.price > 0 ? p.platformName() + " · ¥" + p.price : "未取到");
+        setTagText("specValue", pname(p.platform) + " · ID " + p.itemId);
+        setTagText("bestValue", p.price > 0 ? pname(p.platform) + " · ¥" + p.price : "未取到");
 
         // ⑤ 各平台对比：把已绑定商品按平台分组显示
         platformList.removeAllViews();
@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
     }
 
     private void setTagText(String tag, String text) {
-        View v = findViewWithTag(this, tag);
+        View v = findViewWithTag(getWindow().getDecorView(), tag);
         if (v instanceof TextView) ((TextView) v).setText(text);
     }
 
@@ -642,6 +642,10 @@ public class MainActivity extends Activity {
             ui.postDelayed(this, 10000);
         }
     };
+
+    private String pname(String platform) {
+        return "jd".equals(platform) ? "京东" : "taobao".equals(platform) ? "淘宝" : "拼多多";
+    }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }
