@@ -228,9 +228,6 @@ public class LoginActivity extends Activity {
             renderRows();
         });
         current = d;
-        SmsCode.setListener(code -> {
-            if (current != null) current.fillCode(code);
-        });
         d.show();
     }
 
