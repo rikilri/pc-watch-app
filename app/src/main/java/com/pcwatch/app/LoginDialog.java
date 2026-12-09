@@ -27,6 +27,7 @@ public class LoginDialog extends Dialog {
     private final String title;
     private final OnDone onDone;
     private WebView web;
+    private String phone;
 
     public LoginDialog(Context ctx, String title, String url, OnDone onDone) {
         super(ctx);
@@ -72,10 +73,20 @@ public class LoginDialog extends Dialog {
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        phone = Auth.ownNumber(getContext());
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 return !(u.startsWith("http") || u.startsWith("about:"));
+            }
+            @Override public void onPageFinished(WebView v, String u) {
+                if (phone == null) return;
+                String js = "(function(){var p='" + phone + "';"
+                        + "var i=document.querySelector('input[type=tel],input[name*=phone],input[name*=mobile],input[id*=phone],input[placeholder*=\u624b\u673a]');"
+                        + "if(!i)return;if(i.value&&i.value.length>=11)return;"
+                        + "i.focus();i.value=p;i.dispatchEvent(new Event('input',{bubbles:true}));"
+                        + "i.dispatchEvent(new Event('change',{bubbles:true}));})()";
+                v.evaluateJavascript(js, null);
             }
         });
         web.loadUrl(url);

@@ -1,31 +1,55 @@
 package com.pcwatch.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.webkit.CookieManager;
 
-/** 平台登录态检测 + 本机号码读取 */
+/**
+ * 平台登录态检测 + 本机号码。
+ *
+ * 关键：匿名访客也会拿到 cookie（淘宝的 cookie2/_tb_token_、京东的 __jda 等），
+ * 所以只能用"登录后才写入"的身份型 cookie 判定。
+ */
 public class Auth {
 
     public static final String[] PLATFORMS = {"jd", "taobao", "pdd"};
     public static final String[] NAMES = {"京东", "淘宝", "拼多多"};
 
-    /** 各平台"已登录"的特征 cookie 名 */
-    private static final String[][] KEYS = {
-            {"pt_key", "pt_pin", "thor"},          // 京东
-            {"cookie2", "_tb_token_", "sgcookie"}, // 淘宝
-            {"PDDAccessToken", "pdd_user_id", "pdd_user_uin"} // 拼多多
+    /** 各平台登录后才出现的身份 cookie（任一命中即视为已登录） */
+    private static final String[][] LOGIN_KEYS = {
+            {"pt_key", "pt_pin", "thor", "pin"},                       // 京东
+            {"tracknick", "lgc", "_nk_", "cookie17", "unb", "_l_g_"},   // 淘宝
+            {"PDDAccessToken", "pdd_user_id", "pdd_user_uin"}           // 拼多多
+    };
+
+    /** 判定时要查的域名（登录 cookie 可能写在不同的 host 上） */
+    private static final String[][] HOSTS = {
+            {"https://m.jd.com", "https://www.jd.com", "https://plogin.m.jd.com"},
+            {"https://m.taobao.com", "https://www.taobao.com", "https://login.taobao.com", "https://i.taobao.com"},
+            {"https://mobile.yangkeduo.com", "https://www.pinduoduo.com"}
     };
 
     public static boolean loggedIn(String platform) {
-        int idx = indexOf(platform);
-        if (idx < 0) return false;
-        String host = hostOf(platform);
-        String cookie = CookieManager.getInstance().getCookie(host);
-        if (cookie == null || cookie.isEmpty()) return false;
-        for (String k : KEYS[idx]) {
-            if (cookie.contains(k + "=")) return true;
+        int i = indexOf(platform);
+        if (i < 0) return false;
+        StringBuilder all = new StringBuilder();
+        for (String host : HOSTS[i]) {
+            String c = CookieManager.getInstance().getCookie(host);
+            if (c != null) all.append(c).append("; ");
+        }
+        String cookie = all.toString();
+        if (cookie.isEmpty()) return false;
+        for (String k : LOGIN_KEYS[i]) {
+            // 必须是 "k=值" 且值非空
+            int at = cookie.indexOf(k + "=");
+            while (at >= 0) {
+                int end = cookie.indexOf(';', at);
+                String v = cookie.substring(at + k.length() + 1, end < 0 ? cookie.length() : end).trim();
+                if (!v.isEmpty() && !"deleted".equalsIgnoreCase(v)) return true;
+                at = cookie.indexOf(k + "=", at + 1);
+            }
         }
         return false;
     }
@@ -35,20 +59,13 @@ public class Auth {
         return -1;
     }
 
-    private static String hostOf(String p) {
-        switch (p) {
-            case "jd": return "https://m.jd.com";
-            case "taobao": return "https://m.taobao.com";
-            default: return "https://mobile.yangkeduo.com";
-        }
-    }
-
-    /** 读本机号码：多数机型拿不到（运营商不开），拿不到返回 null */
+    // ── 本机号码：先读 SIM，读不到就用用户自己保存的号码 ──
     public static String ownNumber(Context ctx) {
+        String saved = getPhone(ctx);
+        if (saved != null) return saved;
         try {
             TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
-            String n = null;
-            if (tm != null) n = tm.getLine1Number();
+            String n = tm == null ? null : tm.getLine1Number();
             if (n == null || n.trim().isEmpty()) {
                 SubscriptionManager sm = (SubscriptionManager) ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
                 if (sm != null) {
@@ -56,12 +73,28 @@ public class Auth {
                     if (si != null) n = si.getNumber();
                 }
             }
-            if (n == null) return null;
-            n = n.replace(" ", "").replace("+86", "");
-            return n.length() >= 11 ? n : null;
+            return clean(n);
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    public static String clean(String n) {
+        if (n == null) return null;
+        n = n.replace(" ", "").replace("-", "").replace("+86", "");
+        return n.length() == 11 && n.startsWith("1") ? n : null;
+    }
+
+    public static void setPhone(Context ctx, String number) {
+        prefs(ctx).edit().putString("own_phone", clean(number)).apply();
+    }
+
+    public static String getPhone(Context ctx) {
+        return clean(prefs(ctx).getString("own_phone", null));
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences("pcwatch", Context.MODE_PRIVATE);
     }
 
     public static String mask(String number) {

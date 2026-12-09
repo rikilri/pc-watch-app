@@ -30,6 +30,7 @@ public class LoginActivity extends Activity {
     private static final int CARD = Color.WHITE;
 
     private LinearLayout rowsBox;
+    private String number;
     private TextView phoneLabel;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -70,7 +71,7 @@ public class LoginActivity extends Activity {
         root.addView(slogan, slp);
 
         // 本机号码一键登录
-        String number = Auth.ownNumber(this);
+        number = Auth.ownNumber(this);
         Button oneTap = new Button(this);
         oneTap.setAllCaps(false);
         oneTap.setText(number == null ? "本机号码一键登录" : Auth.mask(number) + " 一键登录");
@@ -85,12 +86,13 @@ public class LoginActivity extends Activity {
         olp.topMargin = dp(28);
         root.addView(oneTap, olp);
         oneTap.setOnClickListener(v -> {
-            if (number == null) {
-                toast("未读取到本机号码，可在下方选择平台登录");
+            String n = Auth.ownNumber(this);
+            if (n == null) {
+                askPhone();
             } else {
-                toast("已读取 " + Auth.mask(number) + "，请在平台登录页使用短信验证");
+                toast("使用 " + Auth.mask(n) + " 登录，请填短信验证码");
+                openLogin("jd", "京东");
             }
-            openLogin("jd", "京东");
         });
 
         phoneLabel = new TextView(this);
@@ -145,6 +147,30 @@ public class LoginActivity extends Activity {
 
         setContentView(scroll);
         renderRows();
+        requestPhonePermission();
+    }
+
+    /** 录入本机号码（SIM 读不到时的兜底，存本机） */
+    private void askPhone() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("输入本机手机号（只保存在本机）");
+        et.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        et.setTextColor(INK);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("本机号码一键登录")
+                .setMessage("系统未开放读取号码，请输入一次，之后用它一键填充登录页")
+                .setView(et)
+                .setPositiveButton("保存并使用", (d, w) -> {
+                    String n = Auth.clean(et.getText().toString());
+                    if (n == null) { toast("号码格式不对（11 位，1 开头）"); return; }
+                    Auth.setPhone(this, n);
+                    number = n;
+                    phoneLabel.setText("本机号码 " + Auth.mask(n));
+                    toast("已保存，去京东登录页试试");
+                    openLogin("jd", "京东");
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void renderRows() {
@@ -228,7 +254,33 @@ public class LoginActivity extends Activity {
         finish();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (rowsBox != null) renderRows();
+    }
+
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private void requestPhonePermission() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 23
+                    && checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, 1002);
+            }
+        } catch (Throwable ignore) { }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 1002) {
+            String n = Auth.ownNumber(this);
+            if (n != null) {
+                number = n;
+                phoneLabel.setText("本机号码 " + Auth.mask(n));
+            }
+        }
+    }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }
