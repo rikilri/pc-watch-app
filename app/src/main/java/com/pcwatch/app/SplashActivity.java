@@ -30,7 +30,11 @@ public class SplashActivity extends Activity {
 
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             view.animate().alpha(0f).setDuration(300).withEndAction(() -> {
-                startActivity(new Intent(this, LoginActivity.class));
+                boolean allIn = true;
+                for (String p : Auth.PLATFORMS) {
+                    if (!(Auth.loggedIn(p) || Auth.markedLogin(this, p))) { allIn = false; break; }
+                }
+                startActivity(new Intent(this, allIn ? MainActivity.class : LoginActivity.class));
                 overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
                 finish();
             }).start();

@@ -459,8 +459,11 @@ public class MainActivity extends Activity {
         spark.setValues(series);
         String[] rn = {"年度", "月度", "周度"};
         int cnt = store.history(current, 0).size();
-        curveMeta.setText(rn[range] + "走势 · 已记录 " + cnt + " 次抓取"
-                + (cnt < 2 ? "（再抓 " + (2 - cnt) + " 次即可成线）" : ""));
+        String fetchState = store.lastTime();
+        String meta = rn[range] + "走势 · 已记录 " + cnt + " 次抓取";
+        if (cnt < 2) meta += "（再抓 " + (2 - cnt) + " 次成线）";
+        if (fetchState != null && !fetchState.isEmpty()) meta += " · 最近更新 " + fetchState;
+        curveMeta.setText(meta);
 
         if (series.length >= 2) {
             float first = series[0], last = series[series.length - 1];
@@ -611,11 +614,26 @@ public class MainActivity extends Activity {
     }
 
     // ───────────────────────── 交互 ─────────────────────────
+    /** 抓取结果健康检查：全失败时告诉用户原因，而不是让曲线空着 */
+    private void reportFetchHealth() {
+        JSONArray arr = store.resultOf(current);
+        if (arr == null) return;
+        int ok = 0;
+        StringBuilder why = new StringBuilder();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            if (o.optBoolean("buyable")) ok++;
+            else if (why.length() < 40) why.append(" · ").append(o.optString("reason"));
+        }
+        if (ok == 0) curveMeta.setText("三平台都没拿到价格" + why);
+    }
+
     private void triggerFetch() {
         try {
             startService(new Intent(this, PriceService.class).putExtra("now", true));
             Toast.makeText(this, "已开始抓取，约 30~60 秒", Toast.LENGTH_SHORT).show();
-            new android.os.Handler(getMainLooper()).postDelayed(this::render, 55000);
+            new android.os.Handler(getMainLooper()).postDelayed(() -> { render(); reportFetchHealth(); }, 55000);
         } catch (Throwable t) {
             Toast.makeText(this, "启动失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
@@ -678,6 +696,29 @@ public class MainActivity extends Activity {
         super.onResume();
         try { android.webkit.CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
         if (current != null) render();
+        checkSessions();
+    }
+
+    /** 有过登录记录但现在掉线 → 回登录页补登 */
+    private void checkSessions() {
+        boolean dropped = false;
+        for (String p : Auth.PLATFORMS) {
+            boolean marked = Auth.markedLogin(this, p);
+            boolean now = Auth.loggedIn(p);
+            if (marked && !now && !"pdd".equals(p)) dropped = true;   // 拼多多靠 localStorage 探针，不在这里判
+        }
+        if (dropped && !isFinishing()) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("有平台登录已失效")
+                    .setMessage("检测到登录状态掉线，需要重新登录才能继续抓价")
+                    .setPositiveButton("去登录", (d, w) -> {
+                        startActivity(new Intent(this, LoginActivity.class));
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                        finish();
+                    })
+                    .setNegativeButton("稍后", null)
+                    .show();
+        }
     }
 
     @Override protected void onPause() {

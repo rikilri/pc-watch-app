@@ -419,6 +419,14 @@ public class LoginActivity extends Activity {
         super.onResume();
         if (rowsBox != null) renderRows();
         registerSms();
+        // 全部绿灯 → 直接进功能页
+        phoneLabel.postDelayed(() -> {
+            boolean allIn = true;
+            for (String p : Auth.PLATFORMS) {
+                if (!(Auth.loggedIn(p) || Auth.markedLogin(this, p))) { allIn = false; break; }
+            }
+            if (allIn && !isFinishing()) goMain();
+        }, 1200);
     }
 
     @Override protected void onPause() {
