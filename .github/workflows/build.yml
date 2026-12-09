@@ -48,7 +48,7 @@ jobs:
         run: |
           set +e
           LOG=/tmp/ci.log
-          echo "=== whoami/env ===" > $LOG
+          echo "=== whoami/env ===" >> $LOG
           id >> $LOG 2>&1
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $LOG
           which sdkmanager >> $LOG 2>&1
