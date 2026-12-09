@@ -84,6 +84,18 @@ public class LoginActivity extends Activity {
         rlp.topMargin = dp(24);
         root.addView(rowsBox, rlp);
 
+        // 自动发码开关（默认关：由你自己点发送验证码）
+        android.widget.CheckBox cb = new android.widget.CheckBox(this);
+        cb.setText("自动点击「发送验证码」（实验功能）");
+        cb.setTextSize(12f);
+        cb.setTextColor(SUB);
+        cb.setChecked(autoSendOn());
+        cb.setOnCheckedChangeListener((v, checked) -> setAutoSend(checked));
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cblp.topMargin = dp(18);
+        root.addView(cb, cblp);
+
         // 进入
         Button enter = new Button(this);
         enter.setText("进入盯盘");
@@ -282,7 +294,7 @@ public class LoginActivity extends Activity {
             default: url = "https://mobile.yangkeduo.com/login.html"; break;
         }
         if (overrideUrl != null) url = overrideUrl;
-        LoginDialog d = new LoginDialog(this, name, url, auto, () -> {
+        LoginDialog d = new LoginDialog(this, name, url, auto, autoSendOn(), () -> {
             CookieManager.getInstance().flush();
             renderRows();
         });
@@ -326,6 +338,14 @@ public class LoginActivity extends Activity {
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private boolean autoSendOn() {
+        return getSharedPreferences("pcwatch", MODE_PRIVATE).getBoolean("auto_send", false);
+    }
+
+    private void setAutoSend(boolean v) {
+        getSharedPreferences("pcwatch", MODE_PRIVATE).edit().putBoolean("auto_send", v).apply();
+    }
 
     private String versionName() {
         try {

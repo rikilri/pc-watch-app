@@ -31,17 +31,19 @@ public class LoginDialog extends Dialog {
     private final String url;
     private final String title;
     private final boolean auto;
+    private final boolean autoSend;
     private final OnDone onDone;
 
     private WebView web;
     private TextView hint;
     private String phone;
 
-    public LoginDialog(Context ctx, String title, String url, boolean auto, OnDone onDone) {
+    public LoginDialog(Context ctx, String title, String url, boolean auto, boolean autoSend, OnDone onDone) {
         super(ctx);
         this.title = title;
         this.url = url;
         this.auto = auto;
+        this.autoSend = autoSend;
         this.onDone = onDone;
     }
 
@@ -199,7 +201,7 @@ public class LoginDialog extends Dialog {
     /** 平滑推进：切标签 → 填号 → 勾协议 → 发码；每步写 title 便于诊断 */
     private String injector(String pwd) {
         return "(function(){"
-            + "var P='" + pwd + "';var LOG='';"
+            + "var P='" + pwd + "';var AUTOSEND=" + (autoSend ? "true" : "false") + ";var LOG='';"
             + "function mark(t){LOG=t;try{document.title='HW|'+t;}catch(e){}}"
             + "function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0;}"
             + "function nativeSet(el,v){"
@@ -274,7 +276,7 @@ public class LoginDialog extends Dialog {
             + "setTimeout(step2,1900);"
             + "setTimeout(step3,2600);"
             + "setTimeout(step2,3100);"
-            + "setTimeout(step4,3800);"
+            + "if(AUTOSEND)setTimeout(step4,3800);"
             + "setTimeout(function(){step2();},4600);"
             + "setTimeout(function(){var i=pickPhone();if(i&&(i.value||'').length<11)step2();},6200);"
             + "setTimeout(function(){var t=(document.body&&document.body.innerText)||'';"
