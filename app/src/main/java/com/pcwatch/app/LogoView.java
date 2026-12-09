@@ -3,93 +3,77 @@ package com.pcwatch.app;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
 /**
- * 几何 logo：外层六边形（带缺口）+ 内层旋转六边形 + 中心圆点。
- * 支持 progress 0→1 做入场动画（旋转 + 缩放 + 透明度 + 缺口扫过）。
+ * 品牌标识：圆角徽章 + 「hwdp」字母（薄荷→天蓝→珊瑚渐变）。
+ * progress 0→1 做入场：徽章描边扫过、字母上浮淡入。
  */
 public class LogoView extends View {
 
+    private static final int BADGE = Color.parseColor("#0A1216");
     private static final int MINT = Color.parseColor("#5EEAD4");
-    private static final int TEAL = Color.parseColor("#0F766E");
+    private static final int SKY = Color.parseColor("#38BDF8");
+    private static final int CORAL = Color.parseColor("#FB7185");
 
-    private final Paint outer = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float progress = 1f;
+    private boolean showBadge = true;
 
     public LogoView(Context c) { this(c, null); }
-    public LogoView(Context c, AttributeSet a) { super(c, a); init(); }
 
-    private void init() {
-        outer.setStyle(Paint.Style.STROKE);
-        outer.setColor(MINT);
-        outer.setStrokeJoin(Paint.Join.ROUND);
-        outer.setStrokeCap(Paint.Cap.BUTT);
-        inner.setStyle(Paint.Style.STROKE);
-        inner.setColor(TEAL);
-        inner.setStrokeJoin(Paint.Join.ROUND);
-        dot.setStyle(Paint.Style.FILL);
-        dot.setColor(MINT);
+    public LogoView(Context c, AttributeSet a) {
+        super(c, a);
+        badgePaint.setStyle(Paint.Style.FILL);
+        badgePaint.setColor(BADGE);
+
+        ringPaint.setStyle(Paint.Style.STROKE);
+        ringPaint.setStrokeWidth(dp(1.6f));
+
+        textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        textPaint.setLetterSpacing(-0.06f);
+        textPaint.setTextAlign(Paint.Align.CENTER);
     }
 
-    public void setProgress(float p) {
-        progress = Math.max(0f, Math.min(1f, p));
-        invalidate();
-    }
+    public void setProgress(float p) { progress = Math.max(0f, Math.min(1f, p)); invalidate(); }
+    public void setShowBadge(boolean v) { showBadge = v; invalidate(); }
 
     @Override protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
+        float size = Math.min(w, h);
         float cx = w / 2f, cy = h / 2f;
-        float R = Math.min(w, h) * 0.36f * (0.82f + 0.18f * progress);
-        float rotation = -18f + 18f * progress;
 
-        outer.setStrokeWidth(Math.max(2f, R * 0.085f));
-        outer.setAlpha((int) (255 * progress));
-        inner.setStrokeWidth(Math.max(1.5f, R * 0.045f));
-        inner.setAlpha((int) (255 * progress));
-        dot.setAlpha((int) (255 * progress));
+        if (showBadge) {
+            float inset = size * 0.02f;
+            RectF box = new RectF(inset, inset, w - inset, h - inset);
+            float r = size * 0.27f * (0.9f + 0.1f * progress);
+            canvas.drawRoundRect(box, r, r, badgePaint);
 
-        // 外层六边形：第 0 条边留缺口
-        Path p = new Path();
-        for (int i = 0; i < 6; i++) {
-            float[] a = vertex(cx, cy, R, i, rotation);
-            float[] b = vertex(cx, cy, R, i + 1, rotation);
-            if (i == 0) {
-                // 从 65% 处开始画到顶点，形成缺口
-                float sx = a[0] + (b[0] - a[0]) * 0.62f;
-                float sy = a[1] + (b[1] - a[1]) * 0.62f;
-                p.moveTo(sx, sy);
-                p.lineTo(b[0], b[1]);
-            } else {
-                p.moveTo(a[0], a[1]);
-                p.lineTo(b[0], b[1]);
-            }
+            ringPaint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{MINT, SKY, CORAL}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+            ringPaint.setAlpha((int) (235 * progress));
+            float o = size * 0.055f;
+            RectF ring = new RectF(o, o, w - o, h - o);
+            canvas.drawRoundRect(ring, size * 0.24f, size * 0.24f, ringPaint);
         }
-        canvas.drawPath(p, outer);
 
-        // 内层六边形：反向旋转 30°
-        Path p2 = new Path();
-        float Ri = R * 0.58f;
-        for (int i = 0; i < 6; i++) {
-            float[] a = vertex(cx, cy, Ri, i, rotation + 30 + (1 - progress) * 24);
-            float[] b = vertex(cx, cy, Ri, i + 1, rotation + 30 + (1 - progress) * 24);
-            p2.moveTo(a[0], a[1]);
-            p2.lineTo(b[0], b[1]);
-        }
-        canvas.drawPath(p2, inner);
+        textPaint.setTextSize(size * 0.40f);
+        textPaint.setShader(new LinearGradient(0, 0, w, 0,
+                new int[]{MINT, SKY, CORAL}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        textPaint.setAlpha((int) (255 * progress));
 
-        // 中心圆点
-        float r = R * 0.135f * (0.6f + 0.4f * progress);
-        canvas.drawCircle(cx, cy, r, dot);
+        Paint.FontMetrics fm = textPaint.getFontMetrics();
+        float baseline = cy - (fm.ascent + fm.descent) / 2f + size * 0.045f * (1f - progress);
+        canvas.drawText("hwdp", cx, baseline, textPaint);
     }
 
-    private float[] vertex(float cx, float cy, float R, int i, float rot) {
-        double ang = Math.toRadians(60 * i - 90 + rot);
-        return new float[]{(float) (cx + R * Math.cos(ang)), (float) (cy + R * Math.sin(ang))};
-    }
+    private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 }
