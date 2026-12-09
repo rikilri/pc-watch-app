@@ -21,15 +21,24 @@ public class PriceFetcher {
 
     public interface Callback { void onDone(JSONArray platforms); }
 
+    /** 搜索页：抓「标题 + 价格」候选条目，交给 Matcher 按型号校验后取最低 */
     private static final String JS =
             "(function(){"
+            + "var out=[];var seen={};"
+            + "var nodes=document.querySelectorAll('a,li,div');"
+            + "for(var i=0;i<nodes.length&&out.length<80;i++){"
+            + "  var el=nodes[i];var tx=(el.innerText||'').replace(/\\s+/g,' ').trim();"
+            + "  if(tx.length<6||tx.length>180)continue;"
+            + "  var m=tx.match(/[¥￥]\\s*([\\d,]{3,9}(?:\\.\\d{1,2})?)/);"
+            + "  if(!m)continue;"
+            + "  var p=Number(m[1].replace(/,/g,''));"
+            + "  if(!(p>=50&&p<=200000))continue;"
+            + "  var key=tx.slice(0,40);if(seen[key])continue;seen[key]=1;"
+            + "  out.push({title:tx,price:p});"
+            + "}"
             + "var t=(document.body&&document.body.innerText)||'';"
             + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
-            + "var nums=(t.match(/[¥￥]\\s*[\\d,]{3,9}(?:\\.\\d{1,2})?/g)||[])"
-            + "  .map(function(s){return Number(s.replace(/[^\\d.]/g,''))})"
-            + "  .filter(function(n){return n>=50&&n<=200000});"
-            + "var min=nums.length?Math.min.apply(null,nums):0;"
-            + "return JSON.stringify({masked:masked,min:min,count:nums.length});"
+            + "return JSON.stringify({masked:masked,items:out});"
             + "})()";
 
     private final Context ctx;
@@ -54,7 +63,7 @@ public class PriceFetcher {
         if (idx[0] >= targets.length) { cb.onDone(out); return; }
         final String[] t = targets[idx[0]];
         ui.post(() -> load(t[2], JS, res -> {
-            out.put(parse(t[0], t[1], res));
+            out.put(parse(t[0], t[1], res, keyword));
             idx[0]++;
             fetchNext(targets, idx, out, keyword, cb);
         }));
@@ -111,18 +120,37 @@ public class PriceFetcher {
         try { web.loadUrl(url); } catch (Throwable t) { cb.accept("{\"masked\":true}"); }
     }
 
-    private JSONObject parse(String platform, String name, String raw) {
+    private static String shortTitle(String t) {
+        if (t == null) return "";
+        return t.length() > 18 ? t.substring(0, 18) + "…" : t;
+    }
+
+    private JSONObject parse(String platform, String name, String raw, String keyword) {
         JSONObject o = new JSONObject();
         try {
             JSONObject r = new JSONObject(unquote(raw) == null ? "{}" : unquote(raw));
             boolean masked = r.optBoolean("masked");
-            int min = r.optInt("min");
-            int count = r.optInt("count");
             o.put("platform", platform);
             o.put("name", name);
-            if (masked) { o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "需要登录"); }
-            else if (min <= 0) { o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "未读到价格"); }
-            else { o.put("price", min); o.put("buyable", true); o.put("reason", "最低价（" + count + " 个报价）"); }
+            if (masked) {
+                o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "需要登录");
+            } else {
+                JSONArray items = r.optJSONArray("items");
+                java.util.List<JSONObject> cands = new java.util.ArrayList<>();
+                for (int i = 0; items != null && i < items.length(); i++) {
+                    JSONObject it = items.optJSONObject(i);
+                    if (it != null) cands.add(it);
+                }
+                JSONObject best = Matcher.pickLowest(keyword, cands);
+                if (best == null) {
+                    o.put("price", JSONObject.NULL); o.put("buyable", false);
+                    o.put("reason", "没有匹配到该型号（已过滤 " + cands.size() + " 条不相关结果）");
+                } else {
+                    o.put("price", best.optInt("price")); o.put("buyable", true);
+                    o.put("reason", "匹配 " + best.optInt("accepted") + "/" + best.optInt("total") + " 条 · " + shortTitle(best.optString("title")));
+                    o.put("title", best.optString("title"));
+                }
+            }
             o.put("observedAt", System.currentTimeMillis());
         } catch (Exception e) {
             try { o.put("platform", platform); o.put("name", name); o.put("buyable", false); o.put("reason", "解析失败"); } catch (Exception ignore) { }

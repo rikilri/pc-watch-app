@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "note": "APK 必须呈现的板块契约。任何改动若违反本文件，selfcheck 直接失败、不允许出包。",
+  "title": "顶部商品选择器",
+  "sections": [
+    {
+      "id": "selector",
+      "name": "商品选择器",
+      "locked": true,
+      "position": 1,
+      "requiredStrings": ["添加商品"],
+      "note": "顶部胶囊，点选即联动下方全部板块"
+    },
+    {
+      "id": "market",
+      "name": "大盘形势",
+      "locked": true,
+      "position": 2,
+      "requiredFields": ["今日最低价", "较昨日", "昨日均价", "本周低点", "区间振幅", "历史底价", "底价差价"],
+      "note": "钢印板块：字段与顺序不得变更"
+    },
+    {
+      "id": "curve",
+      "name": "价格曲线",
+      "locked": true,
+      "position": 3,
+      "requiredFields": ["年度", "月度", "周度"],
+      "note": "三档切换，同屏只画一条"
+    },
+    {
+      "id": "forecast",
+      "name": "下个周期形势",
+      "locked": true,
+      "position": 4,
+      "requiredFields": ["形势"],
+      "note": "钢印板块"
+    },
+    {
+      "id": "lowest",
+      "name": "最低价商品",
+      "locked": true,
+      "position": 5,
+      "requiredFields": ["厂家", "型号", "容量 / 尺寸", "直达商品页"],
+      "note": "钢印板块：厂家/型号/规格/直达链接"
+    },
+    {
+      "id": "platforms",
+      "name": "三平台比价",
+      "locked": false,
+      "position": 6,
+      "requiredFields": ["京东", "淘宝", "拼多多", "最低"],
+      "note": "按价升序，标最低"
+    }
+  ]
+}

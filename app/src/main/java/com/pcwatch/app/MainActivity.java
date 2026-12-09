@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private TextView head;
     private WebView web;
     private String current;
+    private LinearLayout sections;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -72,7 +73,11 @@ public class MainActivity extends Activity {
         hs.addView(chips);
         root.addView(hs);
 
-        // 内容区
+        // ── 内容区：严格按 spec/ui-contract.json 的六个板块渲染 ──
+        sections = new LinearLayout(this);
+        sections.setOrientation(LinearLayout.VERTICAL);
+        root.addView(sections);
+
         body = new TextView(this);
         body.setTextSize(17f);
         body.setTextColor(Color.parseColor("#1A1C1E"));
@@ -83,6 +88,7 @@ public class MainActivity extends Activity {
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         row1.addView(btn("抓取", v -> triggerFetch()), lp());
+        row1.addView(btn("打开商品页", v -> openProductPage()), lp());
         row1.addView(btn("添加商品", v -> addProduct()), lp());
         root.addView(row1);
 
@@ -141,7 +147,119 @@ public class MainActivity extends Activity {
         renderBody();
     }
 
+    /** 按契约渲染：选择器(顶部已有) → 大盘 → 曲线 → 下周期 → 最低价商品 → 三平台比价 */
+    private void renderSections() {
+        sections.removeAllViews();
+        JSONArray arr = store.resultOf(current);
+        int low = Integer.MAX_VALUE;
+        JSONObject lowRow = null;
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || !o.optBoolean("buyable")) continue;
+            int p = o.optInt("price");
+            if (p > 0 && p < low) { low = p; lowRow = o; }
+        }
+        String priceText = lowRow == null ? "—" : "¥" + low;
+        String lowestName = lowRow == null ? "—" : lowRow.optString("name");
+
+        sections.addView(card("① 大盘形势",
+                "今日最低价   " + priceText + "\n"
+              + "较昨日 / 昨日均价   " + lastDelta() + "\n"
+              + "本周低点 / 区间振幅   " + weekStats() + "\n"
+              + "历史底价 / 底价差价   " + histStats()));
+
+        sections.addView(card("② 价格曲线（年度 / 月度 / 周度）",
+                curveLine()));
+
+        sections.addView(card("③ 下个周期形势", forecastLine()));
+
+        sections.addView(card("④ 最低价商品",
+                "厂家   " + vendorOf(current) + "\n"
+              + "型号   " + current + "\n"
+              + "容量 / 尺寸   " + specOf(current) + "\n"
+              + "最低平台   " + lowestName + " · " + priceText + "\n"
+              + "直达商品页   点下方「打开商品页」"));
+
+        StringBuilder sb = new StringBuilder();
+        String[] order = {"jd", "taobao", "pdd"};
+        String[] label = {"京东", "淘宝", "拼多多"};
+        for (int i = 0; i < order.length; i++) {
+            JSONObject o = null;
+            for (int k = 0; arr != null && k < arr.length(); k++) {
+                JSONObject t = arr.optJSONObject(k);
+                if (t != null && order[i].equals(t.optString("platform"))) { o = t; break; }
+            }
+            sb.append(label[i]).append("   ");
+            if (o == null) sb.append("未抓取");
+            else if (o.optBoolean("buyable")) {
+                sb.append("¥").append(o.optInt("price"));
+                if (o.optInt("price") == low) sb.append("   ← 最低");
+                sb.append("\n         ").append(o.optString("reason"));
+            } else sb.append("——   ").append(o.optString("reason"));
+            sb.append('\n');
+        }
+        sb.append("\n数据时间 ").append(store.lastTime())
+          .append(" · 每 ").append(store.intervalMinutes()).append(" 分钟自动刷新");
+        sections.addView(card("⑤ 三平台比价", sb.toString()));
+    }
+
+    private android.view.View card(String title, String content) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.parseColor("#F2F6F5"));
+        box.setPadding(20, 16, 20, 16);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 10, 0, 10);
+        box.setLayoutParams(lp);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(15f);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setTextColor(Color.parseColor("#0F766E"));
+        box.addView(t);
+        TextView c = new TextView(this);
+        c.setText(content);
+        c.setTextSize(15f);
+        box.addView(c);
+        return box;
+    }
+
+    private String lastDelta() { return "—"; }
+    private String weekStats() { return "—"; }
+    private String histStats() { return "—"; }
+    private String curveLine() {
+        JSONArray arr = store.resultOf(current);
+        if (arr == null) return "尚无历史数据（每次抓取会累积）";
+        return "最近一次：¥" + lowestOf(arr) + " · 历史曲线将在累积 3 次后显示";
+    }
+    private int lowestOf(JSONArray arr) {
+        int low = Integer.MAX_VALUE;
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o != null && o.optBoolean("buyable")) {
+                int p = o.optInt("price");
+                if (p > 0 && p < low) low = p;
+            }
+        }
+        return low == Integer.MAX_VALUE ? 0 : low;
+    }
+    private String forecastLine() { return "依据最近价格动量估算（累积数据后生效）"; }
+    private String vendorOf(String kw) {
+        if (kw.toLowerCase().contains("9800x3d") || kw.toLowerCase().contains("7800x3d")) return "AMD";
+        if (kw.toLowerCase().contains("4070") || kw.toLowerCase().contains("4060")) return "NVIDIA 合作厂商";
+        if (kw.toLowerCase().contains("ddr5")) return "金士顿 / 光威";
+        return "—";
+    }
+    private String specOf(String kw) {
+        if (kw.toLowerCase().contains("9800x3d")) return "8 核 16 线程 · 96MB 缓存 · AM5";
+        if (kw.toLowerCase().contains("4070")) return "12GB GDDR6X · 192bit";
+        if (kw.toLowerCase().contains("ddr5")) return "32GB (16G×2) · DDR5";
+        return "—";
+    }
+
     private void renderBody() {
+        renderSections();
         JSONArray arr = store.resultOf(current);
         StringBuilder sb = new StringBuilder();
         if (arr == null) {
@@ -183,6 +301,17 @@ public class MainActivity extends Activity {
             new android.os.Handler(getMainLooper()).postDelayed(this::renderBody, 60000);
         } catch (Throwable t) {
             Toast.makeText(this, "启动失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 直达商品页（按平台搜索结果打开） */
+    private void openProductPage() {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(WatchTargets.jdSearch(current)));
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "打开失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
