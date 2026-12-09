@@ -74,7 +74,9 @@ public class PriceService extends Service {
 
     private void refresh() {
         notifyUser(build("正在后台抓取价格…", false));
-        fetcher.fetchAll(platforms -> {
+        String kw = getSharedPreferences("pcwatch", MODE_PRIVATE)
+                .getString("keyword", WatchTargets.DEFAULT_KEYWORD);
+        fetcher.fetchAll(kw, platforms -> {
             save(platforms);
             notifyUser(build(summary(platforms), true));
             // 下一次：1 小时 ± 10 分钟

@@ -49,7 +49,7 @@ public class PriceFetcher {
 
     public PriceFetcher(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
-    public void fetchAll(final Callback cb) {
+    public void fetchAll(final String keyword, final Callback cb) {
         final JSONArray out = new JSONArray();
         final int[] pending = {3};
         final Object lock = new Object();
@@ -60,9 +60,9 @@ public class PriceFetcher {
             if (all) cb.onDone(out);
         };
 
-        ui.post(() -> fetchSearch("jd", "京东", WatchTargets.jdSearch(), WatchTargets.jdDetail(), r -> { out.put(r); done.run(); }));
-        ui.post(() -> fetchSearch("taobao", "淘宝", WatchTargets.taobaoSearch(), null, r -> { out.put(r); done.run(); }));
-        ui.post(() -> fetchSearch("pdd", "拼多多", WatchTargets.pddSearch(), null, r -> { out.put(r); done.run(); }));
+        ui.post(() -> fetchSearch("jd", "京东", WatchTargets.jdSearch(keyword), WatchTargets.jdDetail(), r -> { out.put(r); done.run(); }));
+        ui.post(() -> fetchSearch("taobao", "淘宝", WatchTargets.taobaoSearch(keyword), null, r -> { out.put(r); done.run(); }));
+        ui.post(() -> fetchSearch("pdd", "拼多多", WatchTargets.pddSearch(keyword), null, r -> { out.put(r); done.run(); }));
     }
 
     /** 先抓搜索页取最低价；失败则回退详情页 */
