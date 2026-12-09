@@ -34,6 +34,7 @@ public class PriceService extends Service {
     private final Random random = new Random();
     private PriceFetcher fetcher;
     private long nextAt = 0;
+    private boolean foreground = true;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -45,7 +46,12 @@ public class PriceService extends Service {
         super.onCreate();
         fetcher = new PriceFetcher(this);
         createChannel();
-        startForeground(NOTIFY_ID, build("准备抓取…", false));
+        try {
+            startForeground(NOTIFY_ID, build("准备抓取…", false));
+        } catch (Throwable t) {
+            // 少数机型/系统版本不允许前台服务：退化成普通定时，不崩
+            foreground = false;
+        }
         // 首次延迟 0~15 分钟，避免所有人整点同时请求
         long jitter = (long) (random.nextDouble() * 15 * 60 * 1000);
         handler.postDelayed(tick, jitter);
@@ -120,7 +126,10 @@ public class PriceService extends Service {
     }
 
     private void notifyUser(Notification n) {
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        nm.notify(NOTIFY_ID, n);
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (!foreground) nm.notify(NOTIFY_ID + 1, n);
+            else nm.notify(NOTIFY_ID, n);
+        } catch (Throwable ignore) { }
     }
 }

@@ -34,6 +34,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try { buildUi(); } catch (Throwable t) {
+            android.widget.TextView tv = new android.widget.TextView(this);
+            tv.setText("界面初始化失败（已捕获，避免闪退）:\n" + t);
+            tv.setPadding(24, 24, 24, 24);
+            setContentView(tv);
+        }
+    }
+
+    private void buildUi() {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -67,8 +76,12 @@ public class MainActivity extends Activity {
         Button refresh = new Button(this);
         refresh.setText("立即抓取");
         refresh.setOnClickListener(v -> {
-            startService(new Intent(this, PriceService.class).putExtra("now", true));
-            status.setText("已触发后台抓取（约 10 秒后更新）");
+            try {
+                startService(new Intent(this, PriceService.class).putExtra("now", true));
+                status.setText("已触发后台抓取（约 10 秒后更新）");
+            } catch (Throwable t) {
+                status.setText("启动抓取失败：" + t.getClass().getSimpleName());
+            }
             ui.postDelayed(this::load, 12000);
         });
 
@@ -106,8 +119,23 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        startService(new Intent(this, PriceService.class));
+        try {
+            startService(new Intent(this, PriceService.class));
+        } catch (Throwable t) {
+            status.setText("后台服务启动失败：" + t.getClass().getSimpleName());
+        }
+        requestNotificationPermission();
         load();
+    }
+
+    private void requestNotificationPermission() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1001);
+                }
+            }
+        } catch (Throwable ignore) { }
     }
 
     private void saveCookies() {
