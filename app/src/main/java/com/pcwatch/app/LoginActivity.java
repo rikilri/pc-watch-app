@@ -203,7 +203,7 @@ public class LoginActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(14), 0, dp(14));
+            row.setPadding(0, dp(16), 0, dp(16));
 
             // 状态灯
             View dot = new View(this);
@@ -211,89 +211,96 @@ public class LoginActivity extends Activity {
             db.setShape(GradientDrawable.OVAL);
             db.setColor(in ? Color.parseColor("#22C55E") : Color.parseColor("#EF4444"));
             dot.setBackground(db);
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(9), dp(9));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
             dlp.rightMargin = dp(10);
             row.addView(dot, dlp);
+
+            // 平台名 + 状态
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
 
             TextView t = new TextView(this);
             t.setText(name);
             t.setTextSize(15f);
             t.setTextColor(INK);
-            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            col.addView(t);
 
             TextView st = new TextView(this);
             st.setText(in ? "已登录" : "未登录");
-            st.setTextSize(12f);
-            st.setTextColor(in ? Color.parseColor("#16A34A") : Color.parseColor("#DC2626"));
+            st.setTextSize(11f);
+            st.setTextColor(in ? Color.parseColor("#16A34A") : Color.parseColor("#C0C4D2"));
             LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            stlp.rightMargin = dp(12);
-            row.addView(st, stlp);
+            stlp.topMargin = dp(2);
+            col.addView(st, stlp);
 
-            Button auto = new Button(this);
-            auto.setAllCaps(false);
-            auto.setText("自动登录");
-            auto.setTextSize(11f);
-            auto.setTextColor(Color.WHITE);
-            GradientDrawable ab = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            // 唯一的按钮
+            Button one = new Button(this);
+            one.setAllCaps(false);
+            one.setText("一键登录");
+            one.setTextSize(12.5f);
+            one.setTextColor(Color.WHITE);
+            GradientDrawable ob = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{BLUE, PINK});
-            ab.setCornerRadius(dp(18));
-            auto.setBackground(ab);
-            auto.setOnClickListener(v -> openLogin(key, name, true));
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(84), dp(34));
-            alp.rightMargin = dp(8);
-            row.addView(auto, alp);
-
-            Button b = new Button(this);
-            b.setAllCaps(false);
-            b.setText(in ? "重新登录" : "登录");
-            b.setTextSize(11f);
-            b.setTextColor(PINK);
-            GradientDrawable bb = new GradientDrawable();
-            bb.setColor(Color.TRANSPARENT);
-            bb.setStroke(dp(1), PINK);
-            bb.setCornerRadius(dp(18));
-            b.setBackground(bb);
-            b.setOnClickListener(v -> openLogin(key, name, false));
-            row.addView(b, new LinearLayout.LayoutParams(dp(72), dp(34)));
-
-            if ("jd".equals(key)) {
-                Button qr = new Button(this);
-                qr.setAllCaps(false);
-                qr.setText("扫码");
-                qr.setTextSize(11f);
-                qr.setTextColor(BLUE);
-                GradientDrawable qb = new GradientDrawable();
-                qb.setColor(Color.TRANSPARENT);
-                qb.setStroke(dp(1), BLUE);
-                qb.setCornerRadius(dp(18));
-                qr.setBackground(qb);
-                qr.setOnClickListener(v -> openLogin(key, name, false, "https://passport.jd.com/new/login.aspx"));
-                LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(52), dp(34));
-                qlp.leftMargin = dp(6);
-                row.addView(qr, qlp);
-            }
+            ob.setCornerRadius(dp(20));
+            one.setBackground(ob);
+            one.setOnClickListener(v -> startOneTap(key, name));
+            row.addView(one, new LinearLayout.LayoutParams(dp(96), dp(38)));
 
             rowsBox.addView(row);
             if (i < Auth.PLATFORMS.length - 1) {
                 View line = new View(this);
-                line.setBackgroundColor(Color.parseColor("#EEF1F6"));
+                line.setBackgroundColor(Color.parseColor("#F0F2F8"));
                 rowsBox.addView(line, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
             }
         }
     }
 
-    private void openLogin(String key, String name, boolean auto) { openLogin(key, name, auto, null); }
+    /** 一键登录：先确保有号码（SIM → 本地 → 询问一次），再打开平台登录面板 */
+    private void startOneTap(final String key, final String name) {
+        String n = Auth.ownNumber(this);
+        if (n != null) {
+            number = n;
+            toast("使用 " + Auth.mask(n) + " 登录");
+            openLogin(key, name, true);
+            return;
+        }
+        askPhoneFor(key, name);
+    }
 
-    private void openLogin(String key, String name, boolean auto, String overrideUrl) {
+    private void askPhoneFor(final String key, final String name) {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("输入 11 位手机号（只存本机）");
+        et.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        et.setTextColor(INK);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("首次使用，录入本机号码")
+                .setMessage("读不到 SIM 卡号码时需录入一次，之后自动复用")
+                .setView(et)
+                .setPositiveButton("保存并登录", (d, w) -> {
+                    String v = Auth.clean(et.getText().toString());
+                    if (v == null) { toast("格式不对（11 位，1 开头）"); return; }
+                    Auth.setPhone(this, v);
+                    number = v;
+                    if (phoneLabel != null) {
+                        phoneLabel.setText("本机号码 " + v.substring(0, 3) + "****" + v.substring(7) + "（点此修改）");
+                    }
+                    openLogin(key, name, true);
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void openLogin(String key, String name, boolean auto) {
         String url;
         switch (key) {
             case "jd": url = "https://plogin.m.jd.com/login/login"; break;
             case "taobao": url = "https://login.taobao.com/member/login.jhtml"; break;
             default: url = "https://mobile.yangkeduo.com/login.html"; break;
         }
-        if (overrideUrl != null) url = overrideUrl;
         LoginDialog d = new LoginDialog(this, name, url, auto, autoSendOn(), () -> {
             CookieManager.getInstance().flush();
             renderRows();
