@@ -126,6 +126,32 @@ public class LoginDialog extends Dialog {
         }
     }
 
+    /** 填号码 + 自动点"发送验证码" */
+    private static String fillAndSendJs(String p) {
+        return "(function(){var p='" + p + "';"
+                + "var i=document.querySelector('input[type=tel],input[name*=phone],input[name*=mobile],input[id*=phone],input[placeholder*=\u624b\u673a]');"
+                + "if(!i)return 'nofield';"
+                + "i.focus();i.value=p;i.dispatchEvent(new Event('input',{bubbles:true}));"
+                + "i.dispatchEvent(new Event('change',{bubbles:true}));i.blur();"
+                + "var els=[].slice.call(document.querySelectorAll('a,button,div,span'));"
+                + "var b=els.filter(function(e){var t=(e.innerText||'').trim();"
+                + "return /\u53d1\u9001\u9a8c\u8bc1\u7801|\u83b7\u53d6\u9a8c\u8bc1\u7801|\u83b7\u53d6\u77ed\u4fe1\u9a8c\u8bc1\u7801|\u514d\u8d39\u83b7\u53d6|\u53d1\u9001\u77ed\u4fe1/.test(t)&&t.length<14;});"
+                + "if(b.length){b[0].click();return 'sent';}return 'filled';})()";
+    }
+
+    /** 把短信验证码填进验证码输入框 */
+    public void fillCode(String code) {
+        if (web == null) return;
+        String js = "(function(){var c='" + code + "';"
+                + "var ins=[].slice.call(document.querySelectorAll('input'));"
+                + "var i=ins.filter(function(e){return /\u9a8c\u8bc1\u7801|code|sms/i.test((e.name||'')+(e.id||'')+(e.placeholder||''));})[0];"
+                + "if(!i){i=ins.filter(function(e){return (e.type==='tel'||e.type==='number')&&e!==document.activeElement;})[1];}"
+                + "if(!i)return;"
+                + "i.focus();i.value=c;i.dispatchEvent(new Event('input',{bubbles:true}));"
+                + "i.dispatchEvent(new Event('change',{bubbles:true}));})()";
+        web.evaluateJavascript(js, null);
+    }
+
     private int dp(int v) {
         return (int) (v * getContext().getResources().getDisplayMetrics().density);
     }

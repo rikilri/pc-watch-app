@@ -31,6 +31,7 @@ public class LoginActivity extends Activity {
 
     private LinearLayout rowsBox;
     private String number;
+    private LoginDialog current;
     private TextView phoneLabel;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -86,12 +87,11 @@ public class LoginActivity extends Activity {
         olp.topMargin = dp(28);
         root.addView(oneTap, olp);
         oneTap.setOnClickListener(v -> {
-            String n = Auth.ownNumber(this);
-            if (n == null) {
-                askPhone();
+            if (Auth.ownNumber(this) == null) {
+                toast("正在尝试读取本机号码…");
+                askPhone();     // 仅在系统完全读不到时，问一次
             } else {
-                toast("使用 " + Auth.mask(n) + " 登录，请填短信验证码");
-                openLogin("jd", "京东");
+                toast("一键登录已就绪，选下面任一平台");
             }
         });
 
@@ -244,6 +244,10 @@ public class LoginActivity extends Activity {
             CookieManager.getInstance().flush();
             renderRows();
         });
+        current = d;
+        SmsCode.setListener(code -> {
+            if (current != null) current.fillCode(code);
+        });
         d.show();
     }
 
@@ -254,9 +258,32 @@ public class LoginActivity extends Activity {
         finish();
     }
 
+    private android.content.BroadcastReceiver smsReceiver;
+
+    private void registerSms() {
+        try {
+            if (checkSelfPermission("android.permission.READ_SMS")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+            smsReceiver = new SmsCode();
+            android.content.IntentFilter f = new android.content.IntentFilter("android.provider.Telephony.SMS_RECEIVED");
+            registerReceiver(smsReceiver, f);
+        } catch (Throwable ignore) { }
+    }
+
+    private void unregisterSms() {
+        try { if (smsReceiver != null) unregisterReceiver(smsReceiver); } catch (Throwable ignore) { }
+        smsReceiver = null;
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (rowsBox != null) renderRows();
+        registerSms();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        unregisterSms();
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
@@ -266,7 +293,9 @@ public class LoginActivity extends Activity {
             if (android.os.Build.VERSION.SDK_INT >= 23
                     && checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.READ_PHONE_STATE}, 1002);
+                requestPermissions(new String[]{
+                        android.Manifest.permission.READ_PHONE_STATE,
+                        android.Manifest.permission.READ_SMS}, 1002);
             }
         } catch (Throwable ignore) { }
     }
