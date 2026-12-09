@@ -81,12 +81,10 @@ public class LoginDialog extends Dialog {
             }
             @Override public void onPageFinished(WebView v, String u) {
                 if (phone == null) return;
-                String js = "(function(){var p='" + phone + "';"
-                        + "var i=document.querySelector('input[type=tel],input[name*=phone],input[name*=mobile],input[id*=phone],input[placeholder*=\u624b\u673a]');"
-                        + "if(!i)return;if(i.value&&i.value.length>=11)return;"
-                        + "i.focus();i.value=p;i.dispatchEvent(new Event('input',{bubbles:true}));"
-                        + "i.dispatchEvent(new Event('change',{bubbles:true}));})()";
-                v.evaluateJavascript(js, null);
+                v.evaluateJavascript(injectJs(phone), null);
+                // 页面重渲染后再补一次（隐私协议弹层关闭后号码被清空的问题）
+                v.postDelayed(() -> v.evaluateJavascript(
+                        "(function(){if(window.__hwApply)window.__hwApply();})()", null), 2500);
             }
         });
         web.loadUrl(url);
@@ -126,29 +124,74 @@ public class LoginDialog extends Dialog {
         }
     }
 
-    /** 填号码 + 自动点"发送验证码" */
-    private static String fillAndSendJs(String p) {
-        return "(function(){var p='" + p + "';"
-                + "var i=document.querySelector('input[type=tel],input[name*=phone],input[name*=mobile],input[id*=phone],input[placeholder*=\u624b\u673a]');"
-                + "if(!i)return 'nofield';"
-                + "i.focus();i.value=p;i.dispatchEvent(new Event('input',{bubbles:true}));"
-                + "i.dispatchEvent(new Event('change',{bubbles:true}));i.blur();"
-                + "var els=[].slice.call(document.querySelectorAll('a,button,div,span'));"
-                + "var b=els.filter(function(e){var t=(e.innerText||'').trim();"
-                + "return /\u53d1\u9001\u9a8c\u8bc1\u7801|\u83b7\u53d6\u9a8c\u8bc1\u7801|\u83b7\u53d6\u77ed\u4fe1\u9a8c\u8bc1\u7801|\u514d\u8d39\u83b7\u53d6|\u53d1\u9001\u77ed\u4fe1/.test(t)&&t.length<14;});"
-                + "if(b.length){b[0].click();return 'sent';}return 'filled';})()";
+    /**
+     * 注入器：
+     * 1) React/Vue 受控输入必须用原生 setter 赋值，否则状态不同步（点了隐私同意就被洗掉）
+     * 2) 自动切到"手机号登录"标签（京东默认是账号密码登录）
+     * 3) 持续重试：页面重渲染后自动补回号码
+     * 4) 自动点"发送验证码"
+     */
+    private static String injectJs(String password) {
+        return "(function(){"
+            + "var PHONE='" + password + "';"
+            + "if(window.__hwPhone){window.__hwPhone=PHONE;if(window.__hwApply)window.__hwApply();return 'exists';}"
+            + "window.__hwPhone=PHONE;"
+            + "function nativeSet(el,val){"
+            + "  try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');"
+            + "    d.set.call(el,val);}catch(e){el.value=val;}"
+            + "  el.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "  el.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "  el.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true}));}"
+            + "function docs(){var a=[document];"
+            + "  [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){"
+            + "    try{if(f.contentDocument)a.push(f.contentDocument);}catch(e){}});return a;}"
+            + "function findPhone(d){"
+            + "  var all=[].slice.call(d.querySelectorAll('input'));"
+            + "  return all.filter(function(e){"
+            + "    var k=((e.name||'')+(e.id||'')+(e.className||'')+(e.placeholder||'')"
+            + "      +(e.getAttribute('aria-label')||'')).toLowerCase();"
+            + "    return e.type==='tel'||/phone|mobile|tel|\\u624b\\u673a|\\u53f7\\u7801/.test(k);"
+            + "  })[0];}"
+            + "function clickByText(d,re,maxLen){"
+            + "  var els=[].slice.call(d.querySelectorAll('a,button,div,span,li,label'));"
+            + "  var hit=els.filter(function(e){var t=(e.innerText||'').trim();"
+            + "    return t.length>0&&t.length<=(maxLen||14)&&re.test(t);});"
+            + "  if(hit.length){hit[0].click();return true;}return false;}"
+            + "var sent=false;"
+            + "function apply(){"
+            + "  var ds=docs(), field=null;"
+            + "  for(var i=0;i<ds.length;i++){var f=findPhone(ds[i]);if(f){field=f;break;}}"
+            + "  if(!field){"
+            + "    for(var j=0;j<ds.length;j++){clickByText(ds[j],/\\u624b\\u673a\\u53f7\\u767b\\u5f55|\\u9a8c\\u8bc1\\u7801\\u767b\\u5f55|\\u77ed\\u4fe1\\u767b\\u5f55|\\u624b\\u673a\\u767b\\u5f55/,12);}"
+            + "    return 'notab';"
+            + "  }"
+            + "  if((field.value||'').length<11){field.focus();nativeSet(field,PHONE);}"
+            + "  if(!sent&&(field.value||'').length>=11){"
+            + "    for(var k=0;k<ds.length;k++){"
+            + "      if(clickByText(ds[k],/\\u53d1\\u9001\\u9a8c\\u8bc1\\u7801|\\u83b7\\u53d6\\u9a8c\\u8bc1\\u7801|\\u83b7\\u53d6\\u77ed\\u4fe1|\\u514d\\u8d39\\u83b7\\u53d6|\\u53d1\\u9001\\u77ed\\u4fe1/,14)){sent=true;break;}"
+            + "    }"
+            + "  }"
+            + "  return 'ok';"
+            + "}"
+            + "window.__hwApply=apply;"
+            + "apply();"
+            + "var n=0;var t=setInterval(function(){apply();n++;if(n>60)clearInterval(t);},700);"
+            + "document.addEventListener('click',function(){setTimeout(apply,350);setTimeout(apply,900);},true);"
+            + "try{new MutationObserver(function(){setTimeout(apply,250);}).observe(document.body,{childList:true,subtree:true});}catch(e){}"
+            + "return 'injected';})()";
     }
 
-    /** 把短信验证码填进验证码输入框 */
-    public void fillCode(String code) {
+    /** 把短信验证码填进验证码输入框（同样用原生 setter） */
+    public void fillCode(final String code) {
         if (web == null) return;
         String js = "(function(){var c='" + code + "';"
+                + "function nativeSet(el,val){try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,val);}catch(e){el.value=val;}"
+                + "el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}"
                 + "var ins=[].slice.call(document.querySelectorAll('input'));"
-                + "var i=ins.filter(function(e){return /\u9a8c\u8bc1\u7801|code|sms/i.test((e.name||'')+(e.id||'')+(e.placeholder||''));})[0];"
-                + "if(!i){i=ins.filter(function(e){return (e.type==='tel'||e.type==='number')&&e!==document.activeElement;})[1];}"
-                + "if(!i)return;"
-                + "i.focus();i.value=c;i.dispatchEvent(new Event('input',{bubbles:true}));"
-                + "i.dispatchEvent(new Event('change',{bubbles:true}));})()";
+                + "var i=ins.filter(function(e){return /\\u9a8c\\u8bc1\\u7801|code|sms|verify/i.test((e.name||'')+(e.id||'')+(e.placeholder||''));})[0];"
+                + "if(!i){i=ins.filter(function(e){return (e.type==='tel'||e.type==='number');})[1];}"
+                + "if(!i)return 'nocode';"
+                + "i.focus();nativeSet(i,c);return 'ok';})()";
         web.evaluateJavascript(js, null);
     }
 
