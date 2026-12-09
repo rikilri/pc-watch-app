@@ -31,6 +31,18 @@ public class Auth {
             {"https://mobile.yangkeduo.com", "https://www.pinduoduo.com"}
     };
 
+    public static void markLogin(Context ctx, String platform) {
+        prefs(ctx).edit().putBoolean("logged_" + platform, true).apply();
+    }
+
+    public static void clearLogin(Context ctx, String platform) {
+        prefs(ctx).edit().remove("logged_" + platform).apply();
+    }
+
+    public static boolean markedLogin(Context ctx, String platform) {
+        return prefs(ctx).getBoolean("logged_" + platform, false);
+    }
+
     public static boolean loggedIn(String platform) {
         int i = indexOf(platform);
         if (i < 0) return false;
@@ -66,11 +78,17 @@ public class Auth {
     }
 
     public static String ownNumber(Context ctx) {
-        String sim = simNumber(ctx);
+        // 用户确认过的号码优先级最高（SIM 读到的可能是空号/占位号）
         String saved = getPhone(ctx);
-        // SIM 读到的号优先（更可靠），用户手填的作为兜底
-        if (sim != null) return sim;
         if (saved != null) return saved;
+        return simNumber(ctx);
+    }
+
+    /** SIM 读到的候选号（仅用于首次建议，不作为最终值） */
+    public static String simCandidate(Context ctx) {
+        String saved = getPhone(ctx);
+        String sim = simNumber(ctx);
+        if (sim != null && (saved == null || !sim.equals(saved))) return sim;
         return null;
     }
 

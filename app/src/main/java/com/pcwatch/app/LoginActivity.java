@@ -72,6 +72,19 @@ public class LoginActivity extends Activity {
         root.addView(slogan, slp);
 
         // 三平台
+        Button editNum = new Button(this);
+        editNum.setAllCaps(false);
+        editNum.setText("修改号码");
+        editNum.setTextSize(12f);
+        editNum.setTextColor(BLUE);
+        editNum.setBackgroundColor(Color.TRANSPARENT);
+        editNum.setOnClickListener(v -> editPhone());
+        LinearLayout.LayoutParams enlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        enlp.gravity = Gravity.CENTER_HORIZONTAL;
+        enlp.topMargin = dp(4);
+        root.addView(editNum, enlp);
+
         rowsBox = new LinearLayout(this);
         rowsBox.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cb = new GradientDrawable();
@@ -136,7 +149,12 @@ public class LoginActivity extends Activity {
         setContentView(scroll);
         renderRows();
         requestPhonePermission();
-        if (Auth.ownNumber(this) == null) phoneLabel.postDelayed(this::askPhoneSilently, 900);
+        String cand = Auth.simCandidate(this);
+        if (Auth.ownNumber(this) == null) {
+            phoneLabel.postDelayed(this::askPhoneSilently, 900);
+        } else if (cand != null) {
+            phoneLabel.postDelayed(() -> confirmSim(cand), 700);
+        }
     }
 
     /** 手动修改号码（显示完整号码，改完立即生效） */
@@ -171,6 +189,22 @@ public class LoginActivity extends Activity {
     /** 首次无号码时静默询问一次 */
     private void askPhoneSilently() { askPhone(); }
 
+    /** SIM 读到的号与已存不一致时，让用户确认用哪个 */
+    private void confirmSim(final String simNumber) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("检测到 SIM 卡号码")
+                .setMessage("SIM 卡读出：" + simNumber + "\n当前使用：" + Auth.mask(Auth.ownNumber(this))
+                        + "\n\n要改用 SIM 卡的号码吗？")
+                .setPositiveButton("改用 " + simNumber, (d, w) -> {
+                    Auth.setPhone(this, simNumber);
+                    number = simNumber;
+                    phoneLabel.setText("本机号码 " + simNumber.substring(0, 3) + "****"
+                            + simNumber.substring(7) + "（SIM·点此修改）");
+                })
+                .setNegativeButton("保持原号码", null)
+                .show();
+    }
+
     /** 录入本机号码（SIM 读不到时的兜底，存本机） */
     private void askPhone() {
         final android.widget.EditText et = new android.widget.EditText(this);
@@ -198,7 +232,7 @@ public class LoginActivity extends Activity {
         for (int i = 0; i < Auth.PLATFORMS.length; i++) {
             final String key = Auth.PLATFORMS[i];
             final String name = Auth.NAMES[i];
-            boolean in = Auth.loggedIn(key);
+            boolean in = Auth.loggedIn(key) || Auth.markedLogin(this, key);
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -303,7 +337,14 @@ public class LoginActivity extends Activity {
         }
         LoginDialog d = new LoginDialog(this, name, url, auto, autoSendOn(), () -> {
             CookieManager.getInstance().flush();
+            Auth.markLogin(this, key);      // 先乐观置绿，cookie 检查随后校正
             renderRows();
+            for (long delay : new long[]{600, 1500, 3000}) {
+                phoneLabel.postDelayed(() -> {
+                    CookieManager.getInstance().flush();
+                    renderRows();
+                }, delay);
+            }
         });
         current = d;
         d.show();
@@ -342,6 +383,7 @@ public class LoginActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         unregisterSms();
+        try { CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }

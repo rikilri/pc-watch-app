@@ -47,6 +47,11 @@ public class LoginDialog extends Dialog {
         this.onDone = onDone;
     }
 
+    @Override public void dismiss() {
+        try { CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
+        super.dismiss();
+    }
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -124,6 +129,7 @@ public class LoginDialog extends Dialog {
                 return !(u.startsWith("http") || u.startsWith("about:"));
             }
             @Override public void onPageFinished(WebView v, String u) {
+                CookieManager.getInstance().flush();
                 step("页面已加载");
                 if (!auto || phone == null) return;
                 v.evaluateJavascript(injector(phone), value -> step("自动流程已启动"));
