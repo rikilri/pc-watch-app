@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         root.setPadding(24, 24, 24, 24);
 
         TextView title = new TextView(this);
-        title.setText("配件盯盘");
+        title.setText("配件盯盘 · " + WatchTargets.KEYWORD);
         title.setTextSize(26f);
         title.setPadding(0, 0, 0, 12);
         root.addView(title);
@@ -48,11 +48,10 @@ public class MainActivity extends Activity {
         LinearLayout logins = new LinearLayout(this);
         logins.setOrientation(LinearLayout.HORIZONTAL);
         String[] names = {"登录京东", "登录淘宝", "登录拼多多"};
-        final String[] hosts = {"https://plogin.m.jd.com/login/login", "https://login.taobao.com/member/login.jhtml", "https://mobile.yangkeduo.com/login.html"};
         for (int i = 0; i < names.length; i++) {
             Button b = new Button(this);
             b.setText(names[i]);
-            final String url = hosts[i];
+            final String url = WatchTargets.LOGIN[i][1];
             b.setOnClickListener(v -> {
                 web.setVisibility(WebView.VISIBLE);
                 web.loadUrl(url);
@@ -87,7 +86,7 @@ public class MainActivity extends Activity {
 
         status = new TextView(this);
         status.setPadding(0, 12, 0, 12);
-        status.setText("首次使用：分别登录三个平台 → 点「收起网页」→ 点「立即抓取」");
+        status.setText("首次使用：三个平台各登录一次（Cookie 存在本机）→ 收起网页 → 之后每小时自动抓最低价");
         root.addView(status);
 
         result = new TextView(this);
@@ -136,7 +135,8 @@ public class MainActivity extends Activity {
                 JSONObject o = byPlatform.get(order[i]);
                 if (o == null) { sb.append(label[i]).append("   未抓取\n"); continue; }
                 if (o.optBoolean("buyable")) {
-                    sb.append(label[i]).append("   ¥").append(o.optInt("price"));
+                    sb.append(label[i]).append("   ¥").append(o.optInt("price"))
+                      .append("   ").append(o.optString("reason"));
                 } else {
                     sb.append(label[i]).append("   ——   ").append(o.optString("reason"));
                 }

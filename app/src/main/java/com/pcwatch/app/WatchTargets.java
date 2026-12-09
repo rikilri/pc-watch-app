@@ -1,23 +1,49 @@
 package com.pcwatch.app;
 
+import java.net.URLEncoder;
+
 /**
- * 盯盘目标：三平台的商品地址。
- * 用户只需各平台登录一次，之后后台用同一份 Cookie 抓取。
+ * 盯盘目标：按「搜索关键词」抓该平台的最低报价，而不是固定某个 SKU。
+ * 用户每个平台登录一次即可，之后完全后台。
  */
 public class WatchTargets {
 
+    /** 要盯的商品关键词（换商品只改这里） */
+    public static final String KEYWORD = "AMD 9800X3D 盒装";
+
+    /** 京东商品编号（作为详情页兜底） */
     public static final String JD_SKU = "100147630258";
-    public static final String TAOBAO_ID = "";   // 填了才会抓淘宝
-    public static final String PDD_ID = "";      // 填了才会抓拼多多
 
-    public static final String JD_URL = "https://item.m.jd.com/product/" + JD_SKU + ".html";
-    public static String taobaoUrl() { return "https://item.taobao.com/item.htm?id=" + TAOBAO_ID; }
-    public static String pddUrl() { return "https://mobile.yangkeduo.com/goods.html?goods_id=" + PDD_ID; }
+    private static String enc(String s) {
+        try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; }
+    }
 
-    /** 各平台登录入口（WebView 打开，Cookie 自动保存在本机） */
-    public static final String[] LOGIN = {
-            "jd|https://plogin.m.jd.com/login/login|https://m.jd.com",
-            "taobao|https://login.taobao.com/member/login.jhtml|https://m.taobao.com",
-            "pdd|https://mobile.yangkeduo.com/login.html|https://mobile.yangkeduo.com"
+    /** 各平台「按价格升序」的搜索结果页 */
+    public static String jdSearch() {
+        return "https://so.m.jd.com/ware/search.action?keyword=" + enc(KEYWORD) + "&sort=price_asc";
+    }
+    public static String taobaoSearch() {
+        return "https://s.m.taobao.com/h5?q=" + enc(KEYWORD) + "&sort=price_asc";
+    }
+    public static String pddSearch() {
+        return "https://mobile.yangkeduo.com/search_result.html?search_key=" + enc(KEYWORD) + "&sort=price_asc";
+    }
+
+    /** 详情页兜底（搜索页拿不到时用） */
+    public static String jdDetail() {
+        return "https://item.m.jd.com/product/" + JD_SKU + ".html";
+    }
+
+    public static final String[][] LOGIN = {
+            {"jd", "https://plogin.m.jd.com/login/login"},
+            {"taobao", "https://login.taobao.com/member/login.jhtml"},
+            {"pdd", "https://mobile.yangkeduo.com/login.html"}
+    };
+
+    /** 登录后用于检测是否真的登录成功 */
+    public static final String[][] HOME = {
+            {"jd", "https://home.m.jd.com/myJd/newhome.action"},
+            {"taobao", "https://i.taobao.com/my_taobao.htm"},
+            {"pdd", "https://mobile.yangkeduo.com/personal.html"}
     };
 }
