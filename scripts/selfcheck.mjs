@@ -48,13 +48,17 @@ const splashSrc = rf('app/src/main/java/com/pcwatch/app/SplashActivity.java', 'u
 const loginSrc = rf('app/src/main/java/com/pcwatch/app/LoginActivity.java', 'utf8')
 const logosSrc = rf('app/src/main/java/com/pcwatch/app/LogoView.java', 'utf8')
 for (const sc of contract.screens || []) {
-  const src = sc.id === 'splash' ? splashSrc : sc.id === 'login' ? loginSrc : mainSrc
+  const src = sc.id === 'splash' ? (rf('app/src/main/java/com/pcwatch/app/SplashView.java','utf8') + splashSrc) : sc.id === 'login' ? loginSrc : mainSrc
   for (const str of sc.requiredStrings || []) {
     const hay = (str === '好物' || str === 'DP') ? logosSrc : src
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
   }
 }
-if (!logosSrc.includes('mark_hwdp')) errors.push('LogoView 未接入 HW/DP 两行字标（mark_hwdp）')
+if (!logosSrc.includes('mark_haowu')) errors.push('LogoView 未接入「好物」标识（mark_haowu）')
+const splashView = rf('app/src/main/java/com/pcwatch/app/SplashView.java', 'utf8')
+for (const s2 of ['盯好物', '买好价', '上好物盯盘', '好物盯盘']) {
+  if (!splashView.includes(s2)) errors.push(`启动页缺少文案「${s2}」`)
+}
 if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity')) {
   errors.push('Manifest 未注册启动页/登录页')
 }

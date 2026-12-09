@@ -10,8 +10,8 @@ import android.util.AttributeSet;
 import android.view.View;
 
 /**
- * 品牌标识：直接搬 Soul 的图形语言——黑底、白色两行字标 HW / DP。
- * 资源：res/drawable-nodpi/mark_s.png（两行 HW/DP，方正排布，48px 仍清晰）
+ * 品牌标识：直接搬 Soul 的图形语言——浅色圆角底 + 渐变「好物」。
+ * 资源：res/drawable-nodpi/mark_s.png（好物两字，清丽透亮，48px 仍可辨）
  * progress 0→1：缩放 + 淡入。
  */
 public class LogoView extends View {
@@ -26,7 +26,7 @@ public class LogoView extends View {
 
     public LogoView(Context c, AttributeSet a) {
         super(c, a);
-        try { mark = BitmapFactory.decodeResource(getResources(), R.drawable.mark_hwdp); }
+        try { mark = BitmapFactory.decodeResource(getResources(), R.drawable.mark_haowu); }
         catch (Throwable ignore) { }
         bgPaint.setColor(0xFF0B0B0B);
     }
