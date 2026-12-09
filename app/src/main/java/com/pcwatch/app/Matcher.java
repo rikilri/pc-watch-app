@@ -43,12 +43,12 @@ public class Matcher {
 
     /** 各平台"可信渠道"特征（命中即算可信店铺） */
     private static final String[][] TRUST = {
-            // 京东：自营 / 京东 / 官方旗舰店
-            {"自营", "京东自营", "官方旗舰店", "旗舰店"},
-            // 淘宝/天猫：官方旗舰店 / 天猫
-            {"旗舰店", "天猫", "官方"},
-            // 拼多多：百亿补贴 / 官方旗舰店
-            {"百亿补贴", "官方旗舰店", "旗舰店"}
+            // 京东
+            {"自营", "京东", "官方旗舰店", "旗舰店", "京东发货"},
+            // 淘宝/天猫
+            {"旗舰店", "天猫", "官方", "品牌"},
+            // 拼多多
+            {"百亿补贴", "补贴", "官方旗舰店", "旗舰店", "品牌", "官方"}
     };
 
     /** 平台内是否为可信渠道 */
@@ -123,11 +123,23 @@ public class Matcher {
             trustOk++;
             if (price < bestPrice) { bestPrice = price; best = c; }
         }
+        boolean fallback = false;
+        if (best == null && trustOk == 0) {
+            // 页面上根本没有店铺信息 → 退化为"型号匹配最低价"，并标注未核实渠道
+            for (JSONObject c : candidates) {
+                int price = c.optInt("price");
+                if (price <= 0) continue;
+                if (!accept(keyword, c.optString("title"), price)) continue;
+                if (price < bestPrice) { bestPrice = price; best = c; }
+            }
+            fallback = best != null;
+        }
         if (best != null) {
             try {
                 best.put("modelOk", modelOk);
                 best.put("trustOk", trustOk);
                 best.put("total", candidates.size());
+                best.put("fallback", fallback);
             } catch (Exception ignore) { }
         }
         return best;

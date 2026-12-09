@@ -110,6 +110,14 @@ public class MainActivity extends Activity {
         View spacer = new View(this);
         brandRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
+        TextView refreshTop = new TextView(this);
+        refreshTop.setText("刷新");
+        refreshTop.setTextColor(MUTED);
+        refreshTop.setTextSize(13f);
+        refreshTop.setPadding(dp(10), dp(6), dp(10), dp(6));
+        refreshTop.setOnClickListener(v -> triggerFetch());
+        brandRow.addView(refreshTop);
+
         TextView settings = new TextView(this);
         settings.setText("设置");
         settings.setTextColor(MUTED);
@@ -263,42 +271,6 @@ public class MainActivity extends Activity {
         flp.topMargin = dp(10);
         platforms.addView(footNote, flp);
         root.addView(platforms);
-
-        // 底部操作
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = dp(20);
-
-        Button fetch = new Button(this);
-        fetch.setText("抓取最低价");
-        fetch.setAllCaps(false);
-        fetch.setTextColor(Color.WHITE);
-        fetch.setTextSize(15f);
-        GradientDrawable fb = new GradientDrawable();
-        fb.setColor(MINT);
-        fb.setCornerRadius(dp(24));
-        fetch.setBackground(fb);
-        fetch.setOnClickListener(v -> triggerFetch());
-        actions.addView(fetch, new LinearLayout.LayoutParams(0, dp(50), 1.2f));
-
-        Button add = new Button(this);
-        add.setText("添加商品");
-        add.setAllCaps(false);
-        add.setTextColor(MUTED);
-        add.setTextSize(14f);
-        GradientDrawable ab = new GradientDrawable();
-        ab.setColor(Color.TRANSPARENT);
-        ab.setStroke(dp(1), STROKE);
-        ab.setCornerRadius(dp(24));
-        add.setBackground(ab);
-        add.setOnClickListener(v -> addProduct());
-        LinearLayout.LayoutParams al2 = new LinearLayout.LayoutParams(0, dp(50), 1f);
-        al2.leftMargin = dp(10);
-        actions.addView(add, al2);
-
-        root.addView(actions, alp);
 
         setContentView(scroll);
         fadeIn(root, 0);

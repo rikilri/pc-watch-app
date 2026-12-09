@@ -25,12 +25,12 @@ public class PriceFetcher {
     private static final String JS =
             "(function(){"
             + "var out=[];var seen={};"
-            + "function vis(e){var r=e.getBoundingClientRect();return r.width>4&&r.height>4;}"
+            + "function vis(e){if(!e)return false;if(e.offsetParent!==null)return true;var r=e.getBoundingClientRect();return r.width>2&&r.height>2;}"
             + "var nodes=document.querySelectorAll('li,div,article,a,section');"
-            + "for(var i=0;i<nodes.length&&out.length<120;i++){"
+            + "for(var i=0;i<nodes.length&&out.length<160;i++){"
             + "  var el=nodes[i];if(!vis(el))continue;"
             + "  var tx=(el.innerText||'').replace(/\\s+/g,' ').trim();"
-            + "  if(tx.length<8||tx.length>260)continue;"
+            + "  if(tx.length<6||tx.length>400)continue;"
             + "  var m=tx.match(/[¥￥]\\s*([\\d,]{3,9}(?:\\.\\d{1,2})?)/);"
             + "  if(!m)continue;"
             + "  var p=Number(m[1].replace(/,/g,''));"
@@ -40,6 +40,16 @@ public class PriceFetcher {
             + "  out.push({title:title,blob:tx.slice(0,240),price:p});"
             + "}"
             + "var t=(document.body&&document.body.innerText)||'';"
+            + "if(out.length===0&&t){"
+            + "  var chunks=t.split(/\\n+/);"
+            + "  for(var k=0;k<chunks.length&&out.length<80;k++){"
+            + "    var c=(chunks[k]||'').trim();if(c.length<6||c.length>400)continue;"
+            + "    var mm=c.match(/[¥￥]\\s*([\\d,]{3,9}(?:\\.\\d{1,2})?)/);"
+            + "    if(!mm)continue;var pp=Number(mm[1].replace(/,/g,''));"
+            + "    if(!(pp>=30&&pp<=200000))continue;"
+            + "    out.push({title:c.slice(0,90),blob:c.slice(0,240),price:pp});"
+            + "  }"
+            + "}"
             + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
             + "return JSON.stringify({masked:masked,items:out});"
             + "})()";
@@ -151,8 +161,12 @@ public class PriceFetcher {
                 } else {
                     o.put("price", best.optInt("price")); o.put("buyable", true);
                     String shop = best.optString("blob");
-                    o.put("reason", "可信 " + best.optInt("trustOk") + " 条（型号命中 " + best.optInt("modelOk")
-                            + " / 共 " + best.optInt("total") + "）");
+                    boolean fb = best.optBoolean("fallback");
+                    o.put("reason", fb
+                            ? ("未识别店铺 · 型号命中 " + best.optInt("modelOk") + " 条（共 " + best.optInt("total") + "）")
+                            : ("可信 " + best.optInt("trustOk") + " 条（型号命中 " + best.optInt("modelOk")
+                               + " / 共 " + best.optInt("total") + "）"));
+                    o.put("trusted", !fb);
                     o.put("shop", shop.length() > 40 ? shop.substring(0, 40) : shop);
                     o.put("title", best.optString("title"));
                 }
