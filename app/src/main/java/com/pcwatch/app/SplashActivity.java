@@ -27,7 +27,7 @@ public class SplashActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0C1418"));
 
         final LogoView logo = new LogoView(this);
-        logo.setInvert(true);   // 橙色背景上用白底橙价签
+        logo.setInvert(false);  // 深底：暖白条 + 橙
         root.addView(logo, new LinearLayout.LayoutParams(dp(180), dp(180)));
 
         final TextView name = new TextView(this);

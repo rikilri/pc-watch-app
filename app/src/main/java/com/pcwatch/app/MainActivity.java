@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
         LogoView mark = new LogoView(this);
         mark.setProgress(1f);
         mark.setInvert(false);
+        mark.setShowBackground(false);
         brandRow.addView(mark, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
         TextView brand = new TextView(this);
