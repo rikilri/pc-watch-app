@@ -49,7 +49,6 @@ public class LoginActivity extends Activity {
         llp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(logo, llp);
         logo.setProgress(1f);
-        logo.setInvert(false);
         logo.setShowBackground(false);
         logo.setAlpha(0f);
         logo.animate().alpha(1f).setDuration(600).start();

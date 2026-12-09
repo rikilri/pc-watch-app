@@ -54,7 +54,7 @@ for (const sc of contract.screens || []) {
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
   }
 }
-if (!logosSrc.includes('价梯') || !logosSrc.includes('squircle')) errors.push('LogoView 缺少「价梯」官方标识')
+if (!logosSrc.includes('mark_s')) errors.push('LogoView 未接入 Soul 式 S 标识（mark_s）')
 if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity')) {
   errors.push('Manifest 未注册启动页/登录页')
 }
