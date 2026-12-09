@@ -166,7 +166,7 @@ public class LoginActivity extends Activity {
 
             TextView t = new TextView(this);
             t.setText(name);
-            t.setTextSize(16f);
+            t.setTextSize(15f);
             t.setTextColor(INK);
             row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -182,21 +182,21 @@ public class LoginActivity extends Activity {
             Button auto = new Button(this);
             auto.setAllCaps(false);
             auto.setText("自动登录");
-            auto.setTextSize(12f);
+            auto.setTextSize(11f);
             auto.setTextColor(Color.WHITE);
             GradientDrawable ab = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{BLUE, PINK});
             ab.setCornerRadius(dp(18));
             auto.setBackground(ab);
             auto.setOnClickListener(v -> openLogin(key, name, true));
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(92), dp(36));
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(84), dp(34));
             alp.rightMargin = dp(8);
             row.addView(auto, alp);
 
             Button b = new Button(this);
             b.setAllCaps(false);
             b.setText(in ? "重新登录" : "登录");
-            b.setTextSize(12f);
+            b.setTextSize(11f);
             b.setTextColor(PINK);
             GradientDrawable bb = new GradientDrawable();
             bb.setColor(Color.TRANSPARENT);
@@ -204,7 +204,7 @@ public class LoginActivity extends Activity {
             bb.setCornerRadius(dp(18));
             b.setBackground(bb);
             b.setOnClickListener(v -> openLogin(key, name, false));
-            row.addView(b, new LinearLayout.LayoutParams(dp(80), dp(36)));
+            row.addView(b, new LinearLayout.LayoutParams(dp(72), dp(34)));
 
             rowsBox.addView(row);
             if (i < Auth.PLATFORMS.length - 1) {
