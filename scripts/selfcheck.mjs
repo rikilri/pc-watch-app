@@ -52,7 +52,7 @@ const main = read(SRC + 'MainActivity.java');
 if (!main) {
   errors.push('MainActivity.java 缺失');
 } else {
-  const required = ['比价引擎', '开始比价', '全网最低', '去购买', '品牌', '输入'];
+  const required = ['比价引擎', '全网最低', '去购买', '品类', '不限'];
   for (const r of required) {
     if (!main.includes(r)) errors.push(`功能页缺少「${r}」`);
   }
@@ -66,7 +66,7 @@ if (!main) {
 
 // ── 4) 引擎类存在性 ──
 const eng = SRC + 'engine/';
-for (const cls of ['Product', 'SpecQuery', 'Brands', 'SpecEngine', 'CompareEngine', 'DemoData']) {
+for (const cls of ['Product', 'SpecQuery', 'Brands', 'SpecEngine', 'CompareEngine', 'DemoData', 'Category', 'Dimension', 'Term', 'Categories', 'MatchResult']) {
   if (!existsSync(eng + cls + '.java')) errors.push(`引擎类缺失：${cls}.java`);
 }
 if (!read(SRC + 'MainActivity.java').includes('CompareEngine.rank')) {

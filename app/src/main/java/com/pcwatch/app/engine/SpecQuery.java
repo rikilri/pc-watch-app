@@ -1,31 +1,24 @@
 package com.pcwatch.app.engine;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** 用户选定的一条规格：型号 + 必含规格 + 排除规格 + 品牌范围(null=不限) */
+/** 用户选定的一条规格：品类 + 各维度选中值（维度key → 术语id） */
 public class SpecQuery {
-    public final String keyword;            // 用户输入，如 "5060 Ti"
-    public final String modelToken;         // normalize 后的型号串，如 "5060ti"
-    public final List<String> requireSpecs; // 必含，如 "16g"（空=不限）
-    public final List<String> excludeSpecs; // 排除，如 "8g"
-    public final List<String> brands;       // 限定品牌，null=不限
+    public final Category category;
+    public final String keyword;                 // 原始输入
+    public final Map<String, String> selections; // 维度key → 术语id
 
-    public SpecQuery(String keyword, String modelToken,
-                     List<String> requireSpecs, List<String> excludeSpecs, List<String> brands) {
-        this.keyword = keyword;
-        this.modelToken = modelToken;
-        this.requireSpecs = requireSpecs == null ? new ArrayList<String>() : requireSpecs;
-        this.excludeSpecs = excludeSpecs == null ? new ArrayList<String>() : excludeSpecs;
-        this.brands = brands;
+    public SpecQuery(Category category, String keyword, Map<String, String> selections) {
+        this.category = category; this.keyword = keyword;
+        this.selections = selections == null ? new LinkedHashMap<String, String>() : selections;
     }
 
-    public static SpecQuery of(String keyword) {
-        String t = SpecEngine.norm(keyword);
-        return new SpecQuery(keyword, t, null, null, null);
-    }
+    public String selected(String dimKey) { return selections.get(dimKey); }
 
-    public SpecQuery require(String... specs) { return new SpecQuery(keyword, modelToken, Arrays.asList(specs), excludeSpecs, brands); }
-    public SpecQuery exclude(String... specs) { return new SpecQuery(keyword, modelToken, requireSpecs, Arrays.asList(specs), brands); }
+    public SpecQuery with(String dimKey, String termId) {
+        Map<String, String> m = new LinkedHashMap<>(selections);
+        m.put(dimKey, termId);
+        return new SpecQuery(category, keyword, m);
+    }
 }

@@ -16,18 +16,23 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.pcwatch.app.engine.Brands;
+import com.pcwatch.app.engine.Categories;
+import com.pcwatch.app.engine.Category;
 import com.pcwatch.app.engine.CompareEngine;
 import com.pcwatch.app.engine.DemoData;
+import com.pcwatch.app.engine.Dimension;
 import com.pcwatch.app.engine.Product;
 import com.pcwatch.app.engine.SpecEngine;
 import com.pcwatch.app.engine.SpecQuery;
+import com.pcwatch.app.engine.Term;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 比价引擎（壳子 + 假数据）。
- * 输入关键词 → 选规格 → 三平台品牌比价榜 → 全网最低 + 购买链接。
- * 当前数据来自 DemoData，接真实数据源时替换 source() 一处即可。
+ * 比价引擎（多品类 + 置信度）。
+ * 输入关键词 → 自动识别品类 → 动态规格选择 → 品牌比价榜（含"需核实"标记）。
  */
 public class MainActivity extends Activity {
 
@@ -39,10 +44,13 @@ public class MainActivity extends Activity {
     private static final int LINE = Color.parseColor("#E6EAEF");
     private static final int GOLD = Color.parseColor("#C77A1A");
     private static final int GOLDBG = Color.parseColor("#FFF4E2");
+    private static final int GREEN = Color.parseColor("#1F9D6B");
+    private static final int AMBER = Color.parseColor("#E08A00");
 
     private EditText input;
-    private LinearLayout resultBox;
-    private String specChoice = "16g";
+    private LinearLayout categoryBox, specBox, resultBox;
+    private Category category = Categories.GPU;
+    private final Map<String, String> selections = new LinkedHashMap<>();
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -88,16 +96,6 @@ public class MainActivity extends Activity {
         tlp.topMargin = dp(18);
         root.addView(title, tlp);
 
-        TextView sub = new TextView(this);
-        sub.setText("输入型号 → 选规格 → 三平台品牌比价");
-        sub.setTextSize(12f);
-        sub.setTextColor(SUB);
-        sub.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = dp(6);
-        root.addView(sub, slp);
-
         // 搜索框
         LinearLayout searchCard = new LinearLayout(this);
         searchCard.setOrientation(LinearLayout.VERTICAL);
@@ -108,48 +106,33 @@ public class MainActivity extends Activity {
         searchCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scp.topMargin = dp(18);
+        scp.topMargin = dp(14);
         searchCard.setLayoutParams(scp);
 
         input = new EditText(this);
-        input.setText("5060 Ti");
-        input.setTextSize(18f);
+        input.setText("5060 Ti 16G");
+        input.setTextSize(17f);
         input.setTextColor(INK);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
-        input.setHint("输入型号，如 5060 Ti / 9800X3D");
+        input.setHint("如 5060 Ti 16G / DDR5 6000 C32");
         searchCard.addView(input);
 
-        // 规格选择
-        LinearLayout specRow = new LinearLayout(this);
-        specRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(
+        // 品类区
+        categoryBox = new LinearLayout(this);
+        categoryBox.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srp.topMargin = dp(12);
-        specRow.setLayoutParams(srp);
-        specRow.addView(specChip("16G", "16g"), chipLp());
-        specRow.addView(specChip("8G", "8g"), chipLp());
-        specRow.addView(specChip("不限显存", ""), chipLp());
-        searchCard.addView(specRow);
+        cblp.topMargin = dp(12);
+        searchCard.addView(categoryBox, cblp);
 
-        // 比价按钮
-        TextView go = new TextView(this);
-        go.setText("开始比价");
-        go.setTextSize(16f);
-        go.setTextColor(Color.WHITE);
-        go.setTypeface(Typeface.DEFAULT_BOLD);
-        go.setGravity(Gravity.CENTER);
-        go.setPadding(0, dp(14), 0, dp(14));
-        GradientDrawable gbg = new GradientDrawable();
-        gbg.setColor(TEAL);
-        gbg.setCornerRadius(dp(14));
-        go.setBackground(gbg);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+        // 规格区
+        specBox = new LinearLayout(this);
+        specBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.topMargin = dp(14);
-        go.setLayoutParams(glp);
-        go.setOnClickListener(v -> runCompare());
-        searchCard.addView(go);
+        splp.topMargin = dp(6);
+        searchCard.addView(specBox, splp);
         root.addView(searchCard);
 
         // 结果区
@@ -161,60 +144,107 @@ public class MainActivity extends Activity {
         root.addView(resultBox, rlp);
 
         setContentView(scroll);
-        runCompare();
-    }
 
-    // ── 规格 chip ──
-    private TextView specChip(String label, final String val) {
-        final TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextSize(13.5f);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(18), dp(9), dp(18), dp(9));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setOnClickListener(v -> {
-            specChoice = val;
-            // 简单起见：刷新整个结果，不单独维护 chip 状态
-            runCompare();
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { onKeywordChanged(); }
+            public void afterTextChanged(android.text.Editable e) { }
         });
-        refreshChipStyle(t, val);
-        return t;
+
+        onKeywordChanged();
     }
 
-    private void refreshChipStyle(TextView t, String val) {
-        boolean on = val.equals(specChoice);
-        t.setTextColor(on ? TEAL : INK);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12));
-        g.setColor(on ? MINT : Color.WHITE);
-        g.setStroke(dp(1), on ? TEAL : LINE);
-        t.setBackground(g);
+    // ── 关键词变化：识别品类 + 从关键词预填维度 ──
+    private void onKeywordChanged() {
+        String kw = input.getText().toString().trim();
+        Category detected = Categories.detect(kw);
+        if (detected != null) category = detected;
+
+        // 从关键词预填：每个维度，若关键词命中某术语别名则选中
+        selections.clear();
+        String norm = SpecEngine.norm(kw);
+        for (Dimension d : category.dims) {
+            for (Term t : d.terms) {
+                for (String a : t.aliases) {
+                    if (norm.contains(SpecEngine.norm(a))) { selections.put(d.key, t.id); break; }
+                }
+                if (selections.containsKey(d.key)) break;
+            }
+        }
+
+        renderCategory();
+        renderSpecs();
+        renderResults();
     }
 
-    private LinearLayout.LayoutParams chipLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(10);
-        return lp;
+    private void renderCategory() {
+        categoryBox.removeAllViews();
+        TextView cap = new TextView(this);
+        cap.setText("品类：");
+        cap.setTextSize(13f);
+        cap.setTextColor(SUB);
+        categoryBox.addView(cap, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        for (final Category c : Categories.ALL) {
+            categoryBox.addView(chip(c.name, c == category, v -> {
+                category = c; selections.clear(); renderCategory(); renderSpecs(); renderResults();
+            }), chipLp());
+        }
     }
 
-    // ── 比价执行 ──
-    private void runCompare() {
+    private void renderSpecs() {
+        specBox.removeAllViews();
+        for (final Dimension d : category.dims) {
+            // 维度标题
+            TextView label = new TextView(this);
+            label.setText(d.label + (d.hard ? "" : "（标题可能不写）"));
+            label.setTextSize(12f);
+            label.setTextColor(SUB);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = dp(10);
+            specBox.addView(label, llp);
+
+            // 该维度术语 chips + 不限
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.topMargin = dp(6);
+            specBox.addView(row, rlp);
+
+            final String sel = selections.get(d.key);
+            row.addView(chip("不限", sel == null, v -> {
+                selections.remove(d.key); renderSpecs(); renderResults();
+            }), chipLp());
+            for (final Term t : d.terms) {
+                row.addView(chip(t.label, t.id.equals(sel), v -> {
+                    selections.put(d.key, t.id); renderSpecs(); renderResults();
+                }), chipLp());
+            }
+        }
+    }
+
+    private void renderResults() {
         resultBox.removeAllViews();
         String kw = input.getText().toString().trim();
-        if (kw.isEmpty()) { toast("先输入型号"); return; }
+        if (kw.isEmpty()) return;
 
-        SpecQuery q = SpecQuery.of(kw);
-        if ("16g".equals(specChoice)) q = q.require("16g").exclude("8g");
-        else if ("8g".equals(specChoice)) q = q.require("8g").exclude("16g");
-        // 空 = 不限
-
-        List<Product> data = source();  // ← 接真实数据源时只改这里
+        SpecQuery q = new SpecQuery(category, kw, selections);
+        List<Product> data = source();
         CompareEngine.Result r = CompareEngine.rank(data, q);
+
+        TextView summary = new TextView(this);
+        summary.setText("匹配 " + r.matched + " 条 · " + r.brands + " 个品牌"
+                + (r.unverifiedCount > 0 ? " · " + r.unverifiedCount + " 条需核实规格" : ""));
+        summary.setTextSize(12f);
+        summary.setTextColor(SUB);
+        summary.setGravity(Gravity.CENTER_HORIZONTAL);
+        resultBox.addView(summary);
 
         if (r.quotes.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("没有匹配「" + kw + "」" + ("16g".equals(specChoice) ? " · 16G" : "") + " 的商品\n（示例数据里试「5060 Ti」）");
+            empty.setText("没有匹配的商品\n试：5060 Ti 16G 或 DDR5 6000 C32");
             empty.setTextSize(14f);
             empty.setTextColor(SUB);
             empty.setGravity(Gravity.CENTER);
@@ -223,16 +253,8 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // 摘要
-        TextView summary = new TextView(this);
-        summary.setText("匹配 " + r.matched + " 条 · 识别 " + r.brands + " 个品牌 · " + kw);
-        summary.setTextSize(12f);
-        summary.setTextColor(SUB);
-        summary.setGravity(Gravity.CENTER_HORIZONTAL);
-        resultBox.addView(summary);
-
         boolean first = true;
-        for (final CompareEngine.Quote qt : r.quotes) {
+        for (CompareEngine.Quote qt : r.quotes) {
             resultBox.addView(quoteCard(qt, first));
             first = false;
         }
@@ -252,7 +274,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(12);
         card.setLayoutParams(lp);
 
-        // 品牌 + 最低标记
+        // 品牌 + 全网最低 + 价格
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -288,6 +310,18 @@ public class MainActivity extends Activity {
         mlp.topMargin = dp(6);
         card.addView(meta, mlp);
 
+        // 置信度
+        TextView conf = new TextView(this);
+        boolean full = qt.match.fullyConfirmed();
+        conf.setText(full ? "✓ " + qt.match.confidence() : "△ " + qt.match.confidence());
+        conf.setTextSize(12f);
+        conf.setTextColor(full ? GREEN : AMBER);
+        conf.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = dp(6);
+        card.addView(conf, clp);
+
         // 购买按钮
         TextView buy = new TextView(this);
         buy.setText("去购买  ›");
@@ -303,15 +337,41 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(10);
         buy.setLayoutParams(blp);
-        buy.setOnClickListener(v -> toast("示例链接（接真实数据后跳转购买页）：\n" + qt.link));
+        buy.setOnClickListener(v -> toast("示例链接（接真实数据后跳转）：\n" + qt.link));
         card.addView(buy);
 
         return card;
     }
 
-    // ── 数据源（当前为假数据，接真实源只改这里） ──
+    // ── 数据源（接真实源只改这里） ──
     private List<Product> source() {
+        if ("ram".equals(category.id)) return DemoData.ram6000c32();
         return DemoData.gpu5060ti();
+    }
+
+    private TextView chip(String text, boolean selected, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(13f);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        t.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.setTextColor(selected ? TEAL : INK);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setColor(selected ? MINT : Color.WHITE);
+        g.setStroke(dp(1), selected ? TEAL : LINE);
+        t.setBackground(g);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams chipLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(8);
+        lp.topMargin = dp(4);
+        return lp;
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }

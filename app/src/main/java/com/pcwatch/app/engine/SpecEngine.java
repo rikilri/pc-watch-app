@@ -1,92 +1,77 @@
 package com.pcwatch.app.engine;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** 规格匹配核心：型号必须命中、规格必须命中、排除噪声条目 */
+/** 规格匹配核心：跨品类，返回带置信度的 MatchResult */
 public class SpecEngine {
 
-    /** normalize：去空格/横杠/加号/括号，转小写 */
+    /** normalize：去空格/横杠/加号/括号/斜杠，转小写 */
     public static String norm(String s) {
         if (s == null) return "";
         StringBuilder b = new StringBuilder();
         for (char c : s.toLowerCase().toCharArray()) {
-            if (c == ' ' || c == '-' || c == '+' || c == '(' || c == ')' || c == '（' || c == '）' || c == '/' || c == '_') continue;
+            if (c == ' ' || c == '-' || c == '+' || c == '(' || c == ')' || c == '（' || c == '）' || c == '/' || c == '_' || c == '·') continue;
             b.append(c);
         }
         return b.toString();
     }
 
-    // 噪声词：不是显卡本体，或非全新
+    // 跨品类通用噪声词
     private static final String[] NOISE = {
         "水冷头", "水冷", "散热", "支架", "背板", "挡板", "风扇", "电源",
         "主板", "套装", "整机", "主机", "二手", "矿卡", "矿", "翻新", "笔记本", "游戏本",
-        "盒装cpu", "cpu", "处理器", "内存", "固态", "硬盘", "显示器", "机箱", "键鼠", "耳机", "手柄"
+        "cpu", "处理器", "内存", "固态", "硬盘", "显示器", "机箱", "键鼠", "耳机", "手柄",
+        "数据线", "转接线", "保护套", "贴纸", "手办"
     };
 
-    /** 是否匹配型号（标题 normalize 后必须包含 modelToken，且不含相近型号） */
-    public static boolean matchModel(String title, String modelToken) {
-        if (title == null || modelToken == null || modelToken.isEmpty()) return false;
-        String s = norm(title);
-        if (!s.contains(modelToken)) return false;
-        // 排除同家族相近型号：如果模型串是纯数字+字母组合，检查是否混入其它型号
-        String mt = modelToken;
-        if (isGpu(mt)) {
-            // 例如 5060ti：标题若含 5070/5080/4060ti/4070ti/5060s 则拒
-            String[] cousins = gpuCousins(mt);
-            for (String c : cousins) if (s.contains(c)) return false;
-        }
-        return true;
-    }
-
-    private static final String[] GPU_MODELS = {
-        "3060", "3060ti", "3070", "3070ti", "3080", "3090",
-        "4060", "4060ti", "4070", "4070super", "4070ti", "4070tisuper", "4080", "4080super", "4090",
-        "5060", "5060ti", "5070", "5070ti", "5080", "5090"
-    };
-
-    private static boolean isGpu(String mt) {
-        for (String m : GPU_MODELS) if (m.equals(mt)) return true;
+    /** 是否命中任一别名 */
+    private static boolean containsAny(String s, String[] aliases) {
+        for (String a : aliases) if (s.contains(norm(a))) return true;
         return false;
     }
 
-    /** 除自身外的其它 GPU 型号（出现在标题里说明不是目标型号） */
-    private static String[] gpuCousins(String mt) {
-        java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        for (String m : GPU_MODELS) if (!m.equals(mt)) out.add(m);
-        return out.toArray(new String[0]);
-    }
-
-    /** 规格匹配：require 里至少命中一个（空=不限）；exclude 命中任一则拒 */
-    public static boolean matchSpec(String title, List<String> require, List<String> exclude) {
-        String s = norm(title);
-        if (require != null && !require.isEmpty()) {
-            boolean hit = false;
-            for (String r : require) if (!r.isEmpty() && s.contains(norm(r))) { hit = true; break; }
-            if (!hit) return false;
-        }
-        if (exclude != null) {
-            for (String e : exclude) if (!e.isEmpty() && s.contains(norm(e))) return false;
-        }
-        return true;
-    }
-
-    /** 噪声过滤：标题含噪声词则拒 */
     public static boolean isNoise(String title) {
         String s = norm(title);
         for (String n : NOISE) if (s.contains(norm(n))) return true;
         return false;
     }
 
-    /** 总入口：型号 + 规格 + 噪声 + 品牌（可选） */
-    public static boolean accept(String title, SpecQuery q) {
-        if (title == null) return false;
-        if (!matchModel(title, q.modelToken)) return false;
-        if (!matchSpec(title, q.requireSpecs, q.excludeSpecs)) return false;
-        if (isNoise(title)) return false;
-        if (q.brands != null && !q.brands.isEmpty()) {
-            String b = Brands.of(title);
-            if (b == null || !q.brands.contains(b)) return false;
+    /** 单条商品匹配：按品类维度逐项判定，返回置信度结果 */
+    public static MatchResult match(Product p, SpecQuery q) {
+        if (p == null || p.title == null || q == null || q.category == null) {
+            return MatchResult.reject("数据不完整");
         }
-        return true;
+        String s = norm(p.title);
+        if (isNoise(p.title)) return MatchResult.reject("噪声条目（散热/套装/二手等）");
+
+        List<String> confirmed = new ArrayList<>();
+        List<String> unverified = new ArrayList<>();
+
+        for (Dimension d : q.category.dims) {
+            String selId = q.selected(d.key);
+            if (selId == null) continue;           // 该维度未选，不限
+            Term sel = d.byId(selId);
+            if (sel == null) continue;
+
+            // 命中选中术语 → 已确认
+            if (containsAny(s, sel.aliases)) {
+                confirmed.add(d.label + " " + sel.label);
+            } else if (d.hard) {
+                return MatchResult.reject("缺 " + d.label + " " + sel.label + "（标题未写）");
+            } else {
+                unverified.add(d.label + " " + sel.label);  // 软维度缺失 → 需核实
+            }
+
+            // 同维度其它术语 = 排除项
+            for (Term other : d.terms) {
+                if (other == sel) continue;
+                if (containsAny(s, other.aliases)) {
+                    return MatchResult.reject("是 " + other.label + " 而非 " + sel.label);
+                }
+            }
+        }
+
+        return MatchResult.accept(confirmed, unverified);
     }
 }

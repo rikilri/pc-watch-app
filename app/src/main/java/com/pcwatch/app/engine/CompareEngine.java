@@ -7,10 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 聚合比价：过滤 → 按品牌分组 → 每品牌取最低 → 排序 → 标全网最低 */
+/** 聚合比价：匹配 → 按品牌分组取最低 → 排序 → 标全网最低 + 置信度 */
 public class CompareEngine {
 
-    /** 一个品牌的一份最低报价 */
     public static class Quote {
         public final String brand;
         public final int price;
@@ -18,57 +17,61 @@ public class CompareEngine {
         public final String shop;
         public final String link;
         public final String title;
-        public final int count;        // 该品牌命中的条数
-        public boolean lowest;         // 是否全网最低
+        public final int count;           // 该品牌命中条数
+        public final MatchResult match;   // 最低价那条的匹配置信度
+        public boolean lowest;            // 是否全网最低
 
-        Quote(String brand, int price, String platform, String shop, String link, String title, int count) {
-            this.brand = brand; this.price = price;
-            this.platform = platform; this.shop = shop; this.link = link;
-            this.title = title; this.count = count;
+        Quote(String brand, int price, String platform, String shop, String link, String title, int count, MatchResult m) {
+            this.brand = brand; this.price = price; this.platform = platform;
+            this.shop = shop; this.link = link; this.title = title;
+            this.count = count; this.match = m;
         }
     }
 
     public static class Result {
         public final List<Quote> quotes;
-        public final int matched;      // 型号+规格命中的总数
-        public final int brands;       // 识别出的品牌数
-        public Result(List<Quote> quotes, int matched, int brands) {
-            this.quotes = quotes; this.matched = matched; this.brands = brands;
+        public final int matched;         // 匹配命中总数
+        public final int brands;          // 识别品牌数
+        public final int unverifiedCount; // 含"需核实"的条数
+        public Result(List<Quote> quotes, int matched, int brands, int unverifiedCount) {
+            this.quotes = quotes; this.matched = matched; this.brands = brands; this.unverifiedCount = unverifiedCount;
         }
     }
 
     public static Result rank(List<Product> candidates, SpecQuery q) {
-        // 1) 过滤
-        List<Product> keep = new ArrayList<>();
+        // 1) 匹配 + 收集
+        Map<String, List<Object[]>> grouped = new LinkedHashMap<>(); // 品牌 -> [{product, match}]
+        List<Product> matchedAll = new ArrayList<>();
+        int unverifiedCount = 0;
         for (Product p : candidates) {
-            if (SpecEngine.accept(p.title, q)) keep.add(p);
+            MatchResult m = SpecEngine.match(p, q);
+            if (!m.matched) continue;
+            matchedAll.add(p);
+            if (!m.fullyConfirmed()) unverifiedCount++;
+            String b = Brands.of(p.title);
+            if (b == null) b = "其他";
+            if (!grouped.containsKey(b)) grouped.put(b, new ArrayList<Object[]>());
+            grouped.get(b).add(new Object[]{p, m});
         }
 
-        // 2) 按品牌分组，取最低
-        Map<String, Quote> map = new LinkedHashMap<>();
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        for (Product p : keep) {
-            String b = Brands.of(p.title);
-            if (b == null) b = "其他"; // 识别不到品牌的归入「其他」
-            counts.put(b, counts.containsKey(b) ? counts.get(b) + 1 : 1);
-            Quote old = map.get(b);
-            if (old == null || p.price < old.price) {
-                map.put(b, new Quote(b, p.price, p.platform, p.shop, p.link, p.title, 0));
-            }
-        }
+        // 2) 每品牌取最低
         List<Quote> quotes = new ArrayList<>();
-        for (Quote q2 : map.values()) {
-            quotes.add(new Quote(q2.brand, q2.price, q2.platform, q2.shop, q2.link, q2.title, counts.get(q2.brand)));
+        for (Map.Entry<String, List<Object[]>> e : grouped.entrySet()) {
+            Product best = null; MatchResult bestM = null;
+            for (Object[] pair : e.getValue()) {
+                Product p = (Product) pair[0]; MatchResult m = (MatchResult) pair[1];
+                if (best == null || p.price < best.price) { best = p; bestM = m; }
+            }
+            quotes.add(new Quote(e.getKey(), best.price, best.platform, best.shop,
+                    best.link, best.title, e.getValue().size(), bestM));
         }
 
         // 3) 按价格升序
         Collections.sort(quotes, new Comparator<Quote>() {
             public int compare(Quote a, Quote b) { return a.price - b.price; }
         });
-
-        // 4) 标全网最低（首个）
         if (!quotes.isEmpty()) quotes.get(0).lowest = true;
 
-        return new Result(quotes, keep.size(), map.size());
+        return new Result(quotes, matchedAll.size(), grouped.size(), unverifiedCount);
     }
 }
