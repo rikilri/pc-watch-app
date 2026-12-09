@@ -11,17 +11,17 @@ import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.function.Consumer;
+
 /**
- * 后台抓价：隐藏 WebView 打开「按价格升序」的搜索结果页，注入 JS 提取该页最低价。
- * 全程不弹界面；用户只需各平台登录一次（Cookie 由系统 CookieManager 持久化）。
+ * 隐藏 WebView 抓价：用用户自己的登录态打开「价格升序」搜索结果页，取最低价。
+ * 全程后台，不起任何前台界面。
  */
 public class PriceFetcher {
 
     public interface Callback { void onDone(JSONArray platforms); }
-    public interface OneCallback { void onResult(JSONObject row); }
 
-    /** 搜索页提取：取页面上所有像价格的数字，过滤后取最小值 */
-    private static final String JS_SEARCH =
+    private static final String JS =
             "(function(){"
             + "var t=(document.body&&document.body.innerText)||'';"
             + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
@@ -29,19 +29,7 @@ public class PriceFetcher {
             + "  .map(function(s){return Number(s.replace(/[^\\d.]/g,''))})"
             + "  .filter(function(n){return n>=50&&n<=200000});"
             + "var min=nums.length?Math.min.apply(null,nums):0;"
-            + "var box={masked:masked,min:min,count:nums.length,len:t.length,head:t.slice(0,150)};"
-            + "return JSON.stringify(box);"
-            + "})()";
-
-    /** 详情页提取：单商品价格 + 购买按钮 */
-    private static final String JS_DETAIL =
-            "(function(){"
-            + "var t=(document.body&&document.body.innerText)||'';"
-            + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
-            + "var down=/已下架|已售完|已售罄|无货|到货通知|该商品已下架/.test(t);"
-            + "var m=t.match(/[¥￥]\\s*([\\d,]{3,9}(?:\\.\\d{1,2})?)/);"
-            + "var buy=/加入购物车|立即购买|立即抢购|立即拼单|单独购买|发起拼单/.test(t);"
-            + "return JSON.stringify({masked:masked,down:down,price:m?Number(String(m[1]).replace(/,/g,'')):0,buy:buy,len:t.length});"
+            + "return JSON.stringify({masked:masked,min:min,count:nums.length});"
             + "})()";
 
     private final Context ctx;
@@ -49,137 +37,105 @@ public class PriceFetcher {
 
     public PriceFetcher(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
-    public void fetchAll(final String keyword, final Callback cb) {
+    /** 抓一个商品的三平台价格，串行执行后回调 */
+    public void fetchProduct(final String keyword, final Callback cb) {
         final JSONArray out = new JSONArray();
-        final int[] pending = {3};
-        final Object lock = new Object();
-
-        Runnable done = () -> {
-            boolean all;
-            synchronized (lock) { all = --pending[0] == 0; }
-            if (all) cb.onDone(out);
+        final String[][] targets = {
+                {"jd", "京东", WatchTargets.jdSearch(keyword)},
+                {"taobao", "淘宝", WatchTargets.taobaoSearch(keyword)},
+                {"pdd", "拼多多", WatchTargets.pddSearch(keyword)}
         };
-
-        ui.post(() -> fetchSearch("jd", "京东", WatchTargets.jdSearch(keyword), WatchTargets.jdDetail(), r -> { out.put(r); done.run(); }));
-        ui.post(() -> fetchSearch("taobao", "淘宝", WatchTargets.taobaoSearch(keyword), null, r -> { out.put(r); done.run(); }));
-        ui.post(() -> fetchSearch("pdd", "拼多多", WatchTargets.pddSearch(keyword), null, r -> { out.put(r); done.run(); }));
+        final int[] idx = {0};
+        fetchNext(targets, idx, out, keyword, cb);
     }
 
-    /** 先抓搜索页取最低价；失败则回退详情页 */
-    private void fetchSearch(final String platform, final String name, final String searchUrl, final String detailUrl, final OneCallback cb) {
-        loadAndEval(platform, name, searchUrl, JS_SEARCH, res -> {
-            try {
-                JSONObject o = new JSONObject(res);
-                boolean masked = o.optBoolean("masked");
-                int min = o.optInt("min");
-                int count = o.optInt("count");
-                if (!masked && min > 0) {
-                    cb.onResult(row(platform, name, min, true, "搜索结果最低价（共 " + count + " 个报价）", searchUrl));
-                    return;
-                }
-            } catch (Exception ignore) { }
-            if (detailUrl == null) {
-                cb.onResult(error(platform, name, "搜索页拿不到价格（可能需要登录）"));
-                return;
-            }
-            loadAndEval(platform, name, detailUrl, JS_DETAIL, res2 -> {
-                try {
-                    JSONObject o = new JSONObject(res2);
-                    if (o.optBoolean("masked")) { cb.onResult(error(platform, name, "需要登录（价格已打码）")); return; }
-                    if (o.optBoolean("down")) { cb.onResult(error(platform, name, "页面显示下架/无货")); return; }
-                    int price = o.optInt("price");
-                    boolean buy = o.optBoolean("buy");
-                    if (price <= 0) { cb.onResult(error(platform, name, "页面没有可读价格")); return; }
-                    cb.onResult(row(platform, name, price, buy, buy ? "详情页价格（有购买按钮）" : "详情页价格（未确认可买）", detailUrl));
-                } catch (Exception e) {
-                    cb.onResult(error(platform, name, "解析失败：" + e.getMessage()));
-                }
-            });
-        });
+    private void fetchNext(final String[][] targets, final int[] idx, final JSONArray out,
+                           final String keyword, final Callback cb) {
+        if (idx[0] >= targets.length) { cb.onDone(out); return; }
+        final String[] t = targets[idx[0]];
+        ui.post(() -> load(t[2], JS, res -> {
+            out.put(parse(t[0], t[1], res));
+            idx[0]++;
+            fetchNext(targets, idx, out, keyword, cb);
+        }));
     }
 
-    private void loadAndEval(final String platform, final String name, final String url, final String js,
-                             final java.util.function.Consumer<String> cb) {
+    private void load(final String url, final String js, final Consumer<String> cb) {
         final WebView web;
         try { web = new WebView(ctx); }
-        catch (Throwable t) { cb.accept("{\"masked\":true,\"err\":\"" + t.getMessage() + "\"}"); return; }
+        catch (Throwable e) { cb.accept("{\"masked\":true,\"err\":1}"); return; }
 
         try {
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
             s.setLoadsImagesAutomatically(false);
+            s.setBlockNetworkImage(true);
             CookieManager.getInstance().setAcceptCookie(true);
             CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         } catch (Throwable ignore) { }
 
-        final boolean[] finished = {false};
+        final boolean[] done = {false};
         final Runnable timeout = () -> {
-            if (finished[0]) return;
-            finished[0] = true;
-            cb.accept("{\"masked\":true}");
+            if (done[0]) return;
+            done[0] = true;
+            cb.accept("{\"masked\":true,\"timeout\":1}");
             try { web.destroy(); } catch (Throwable ignore) { }
         };
-        ui.postDelayed(timeout, 22000);
+        ui.postDelayed(timeout, 20000);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String u) {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                return !(u.startsWith("http") || u.startsWith("about:"));
+            }
+            @Override public void onPageFinished(WebView v, String u) {
                 ui.postDelayed(() -> {
-                    if (finished[0]) return;
+                    if (done[0]) return;
                     try {
-                        view.evaluateJavascript(js, value -> {
-                            if (finished[0]) return;
-                            finished[0] = true;
+                        v.evaluateJavascript(js, value -> {
+                            if (done[0]) return;
+                            done[0] = true;
                             ui.removeCallbacks(timeout);
                             cb.accept(unquote(value));
-                            try { view.destroy(); } catch (Throwable ignore) { }
+                            try { v.destroy(); } catch (Throwable ignore) { }
                         });
                     } catch (Throwable t) {
-                        finished[0] = true;
+                        done[0] = true;
                         ui.removeCallbacks(timeout);
                         cb.accept("{\"masked\":true}");
                     }
-                }, 3000);
+                }, 2600);
             }
         });
-        web.loadUrl(url);
+        try { web.loadUrl(url); } catch (Throwable t) { cb.accept("{\"masked\":true}"); }
+    }
+
+    private JSONObject parse(String platform, String name, String raw) {
+        JSONObject o = new JSONObject();
+        try {
+            JSONObject r = new JSONObject(unquote(raw) == null ? "{}" : unquote(raw));
+            boolean masked = r.optBoolean("masked");
+            int min = r.optInt("min");
+            int count = r.optInt("count");
+            o.put("platform", platform);
+            o.put("name", name);
+            if (masked) { o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "需要登录"); }
+            else if (min <= 0) { o.put("price", JSONObject.NULL); o.put("buyable", false); o.put("reason", "未读到价格"); }
+            else { o.put("price", min); o.put("buyable", true); o.put("reason", "最低价（" + count + " 个报价）"); }
+            o.put("observedAt", System.currentTimeMillis());
+        } catch (Exception e) {
+            try { o.put("platform", platform); o.put("name", name); o.put("buyable", false); o.put("reason", "解析失败"); } catch (Exception ignore) { }
+        }
+        return o;
     }
 
     private static String unquote(String raw) {
         if (raw == null) return "{}";
         String s = raw.trim();
-        if (s.startsWith("\"") && s.endsWith("\"") && s.length() > 1) {
+        if (s.length() > 1 && s.startsWith("\"") && s.endsWith("\"")) {
             s = s.substring(1, s.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
         }
         return s;
-    }
-
-    private JSONObject row(String platform, String name, int price, boolean buyable, String reason, String url) {
-        JSONObject o = new JSONObject();
-        try {
-            o.put("platform", platform);
-            o.put("name", name);
-            o.put("price", price);
-            o.put("buyable", buyable);
-            o.put("reason", reason);
-            o.put("url", url);
-            o.put("source", "webview-search");
-            o.put("observedAt", System.currentTimeMillis());
-        } catch (Exception ignore) { }
-        return o;
-    }
-
-    private JSONObject error(String platform, String name, String reason) {
-        JSONObject o = new JSONObject();
-        try {
-            o.put("platform", platform);
-            o.put("name", name);
-            o.put("price", JSONObject.NULL);
-            o.put("buyable", false);
-            o.put("reason", reason);
-            o.put("source", "webview-search");
-            o.put("observedAt", System.currentTimeMillis());
-        } catch (Exception ignore) { }
-        return o;
     }
 }

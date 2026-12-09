@@ -6,7 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -15,45 +16,31 @@ import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import java.util.List;
 import java.util.Random;
 
-/**
- * 前台服务：每小时抓一次（带随机偏移），打开 App 也会立刻抓一次。
- * 抓取全部在后台 WebView 完成，不弹界面、不切前台。
- */
+/** 后台定时：按商品清单逐个抓三平台最低价，存本地，价格下跌时本地通知。 */
 public class PriceService extends Service {
 
     private static final String CHANNEL = "pcwatch";
     private static final int NOTIFY_ID = 1001;
-    private static final long HOUR = 60 * 60 * 1000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
+    private Store store;
     private PriceFetcher fetcher;
-    private long nextAt = 0;
     private boolean foreground = true;
 
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            refresh();
-        }
-    };
+    private final Runnable tick = new Runnable() { @Override public void run() { runOnce(); } };
 
     @Override public void onCreate() {
         super.onCreate();
+        store = new Store(this);
         fetcher = new PriceFetcher(this);
         createChannel();
-        try {
-            startForeground(NOTIFY_ID, build("准备抓取…", false));
-        } catch (Throwable t) {
-            // 少数机型/系统版本不允许前台服务：退化成普通定时，不崩
-            foreground = false;
-        }
-        // 首次延迟 0~15 分钟，避免所有人整点同时请求
-        long jitter = (long) (random.nextDouble() * 15 * 60 * 1000);
+        try { startForeground(NOTIFY_ID, build("盯盘中…", false)); }
+        catch (Throwable t) { foreground = false; }
+        long jitter = (long) (random.nextDouble() * 10 * 60 * 1000);
         handler.postDelayed(tick, jitter);
     }
 
@@ -65,47 +52,64 @@ public class PriceService extends Service {
         return START_STICKY;
     }
 
-    @Override public void onDestroy() {
-        handler.removeCallbacksAndMessages(null);
-        super.onDestroy();
-    }
-
+    @Override public void onDestroy() { handler.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
 
-    private void refresh() {
-        notifyUser(build("正在后台抓取价格…", false));
-        String kw = getSharedPreferences("pcwatch", MODE_PRIVATE)
-                .getString("keyword", WatchTargets.DEFAULT_KEYWORD);
-        fetcher.fetchAll(kw, platforms -> {
-            save(platforms);
-            notifyUser(build(summary(platforms), true));
-            // 下一次：1 小时 ± 10 分钟
-            long offset = (long) ((random.nextDouble() * 20 - 10) * 60 * 1000);
-            nextAt = System.currentTimeMillis() + HOUR + offset;
-            handler.removeCallbacks(tick);
-            handler.postDelayed(tick, HOUR + offset);
+    private boolean wifiOnlyOk() {
+        if (!store.wifiOnly()) return true;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected() && ni.getType() == ConnectivityManager.TYPE_WIFI;
+        } catch (Throwable t) { return true; }
+    }
+
+    private void runOnce() {
+        if (!disclaimerOk()) { schedule(); return; }
+        if (!wifiOnlyOk()) { notifyUser(build("仅 WiFi 模式：当前非 WiFi，跳过本次", true)); schedule(); return; }
+        final List<String> products = store.products();
+        notifyUser(build("正在抓取 " + products.size() + " 个商品…", false));
+        fetchSequential(products, 0);
+    }
+
+    private boolean disclaimerOk() { return store.disclaimerAccepted(); }
+
+    private void fetchSequential(final List<String> products, final int i) {
+        if (i >= products.size()) {
+            notifyUser(build("已更新 " + products.size() + " 个商品 · " + store.lastTime(), true));
+            schedule();
+            return;
+        }
+        final String kw = products.get(i);
+        fetcher.fetchProduct(kw, platforms -> {
+            store.saveResult(kw, platforms);
+            alertIfCheaper(kw, platforms);
+            fetchSequential(products, i + 1);
         });
     }
 
-    private String summary(JSONArray arr) {
-        StringBuilder sb = new StringBuilder();
+    /** 比上次便宜就发本地通知（不经任何服务器） */
+    private void alertIfCheaper(String kw, JSONArray platforms) {
         try {
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
-                if (sb.length() > 0) sb.append(" · ");
-                sb.append(o.optString("name")).append(" ");
-                sb.append(o.optBoolean("buyable") ? "¥" + o.optInt("price") : "无数据");
+            for (int i = 0; i < platforms.length(); i++) {
+                JSONObject o = platforms.getJSONObject(i);
+                if (!o.optBoolean("buyable")) continue;
+                String p = o.optString("platform");
+                int price = o.optInt("price");
+                int last = store.lastPrice(kw, p);
+                if (last > 0 && price < last) {
+                    notifyUser(build("↓ " + kw + " · " + o.optString("name") + " ¥" + price + "（降 " + (last - price) + "）", true));
+                }
+                store.setPrice(kw, p, price);
             }
-        } catch (Exception e) {
-            return "抓取结果解析失败";
-        }
-        return sb.length() > 60 ? sb.substring(0, 60) : sb.toString();
+        } catch (Exception ignore) { }
     }
 
-    private void save(JSONArray platforms) {
-        SharedPreferences p = getSharedPreferences("pcwatch", MODE_PRIVATE);
-        String time = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
-        p.edit().putString("lastResult", platforms.toString()).putString("lastTime", time).apply();
+    private void schedule() {
+        long min = Math.max(15, store.intervalMinutes()) * 60 * 1000L;
+        long offset = (long) ((random.nextDouble() * 20 - 10) * 60 * 1000);
+        handler.removeCallbacks(tick);
+        handler.postDelayed(tick, min + offset);
     }
 
     private void createChannel() {
@@ -130,8 +134,7 @@ public class PriceService extends Service {
     private void notifyUser(Notification n) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (!foreground) nm.notify(NOTIFY_ID + 1, n);
-            else nm.notify(NOTIFY_ID, n);
+            nm.notify(foreground ? NOTIFY_ID : NOTIFY_ID + 1, n);
         } catch (Throwable ignore) { }
     }
 }

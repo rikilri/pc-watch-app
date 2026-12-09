@@ -1,11 +1,9 @@
 package com.pcwatch.app;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
+import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.ViewGroup;
@@ -16,6 +14,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,29 +23,35 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 
 /**
- * 主界面：选商品（关键词）→ 三平台网页登录一次 → 开始抓取（后台）→ 看最低价。
- * 说明：本地 App 的登录态与网页端不互通，所以授权登录必须在下方网页里完成；
- * 「打开本地 App」只用于你自己核对价格。
+ * 顶部点选商品 → 下面内容立即联动。
+ * 首次启动先弹免责说明；三平台登录放在「登录」按钮里，只在需要时用。
  */
 public class MainActivity extends Activity {
 
-    private EditText keyword;
-    private TextView status;
-    private TextView result;
+    private Store store;
+    private LinearLayout chips;
+    private TextView body;
+    private TextView head;
     private WebView web;
+    private String current;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        try { buildUi(); } catch (Throwable t) {
-            TextView tv = new TextView(this);
-            tv.setText("界面初始化失败（已捕获）：\n" + t);
-            tv.setPadding(24, 24, 24, 24);
-            setContentView(tv);
-        }
+        store = new Store(this);
+        try { buildUi(); } catch (Throwable t) { fallback(t); return; }
+        if (!store.disclaimerAccepted()) showDisclaimer();
+        select(store.products().get(0));
+        try { startService(new Intent(this, PriceService.class)); } catch (Throwable ignore) { }
+    }
+
+    private void fallback(Throwable t) {
+        TextView tv = new TextView(this);
+        tv.setText("界面初始化失败（已捕获）：\n" + t);
+        tv.setPadding(24, 24, 24, 24);
+        setContentView(tv);
     }
 
     private void buildUi() {
@@ -56,175 +61,184 @@ public class MainActivity extends Activity {
         root.setPadding(24, 24, 24, 24);
         scroll.addView(root);
 
-        TextView title = new TextView(this);
-        title.setText("配件盯盘");
-        title.setTextSize(24f);
-        root.addView(title);
+        // 顶部：标题 + 商品胶囊
+        head = new TextView(this);
+        head.setTextSize(22f);
+        root.addView(head);
 
-        keyword = new EditText(this);
-        keyword.setInputType(InputType.TYPE_CLASS_TEXT);
-        keyword.setHint("要盯的商品，如：AMD 9800X3D 盒装");
-        keyword.setText(prefs().getString("keyword", WatchTargets.DEFAULT_KEYWORD));
-        root.addView(keyword);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(chips);
+        root.addView(hs);
 
-        // ① 三平台网页登录（授权只能在这里做）
-        LinearLayout logins = new LinearLayout(this);
-        logins.setOrientation(LinearLayout.HORIZONTAL);
-        String[] names = {"登录京东", "登录淘宝", "登录拼多多"};
-        for (int i = 0; i < names.length; i++) {
-            Button b = new Button(this);
-            b.setText(names[i]);
-            final String url = WatchTargets.LOGIN[i][1];
-            b.setOnClickListener(v -> {
-                web.setVisibility(WebView.VISIBLE);
-                web.loadUrl(url);
-                status.setText("请在下方面板完成登录（当前账号会保存在本机，只需一次）");
-            });
-            logins.addView(b, lp());
-        }
-        root.addView(logins);
+        // 内容区
+        body = new TextView(this);
+        body.setTextSize(17f);
+        body.setTextColor(Color.parseColor("#1A1C1E"));
+        body.setPadding(0, 16, 0, 16);
+        root.addView(body);
 
-        // ② 主按钮：开始抓取
-        Button start = new Button(this);
-        start.setText("开始抓取最低价");
-        start.setOnClickListener(v -> {
-            saveKeyword();
-            try {
-                startService(new Intent(this, PriceService.class).putExtra("now", true));
-                status.setText("已开始后台抓取，约 10~20 秒；会自动每小时刷新");
-                new android.os.Handler(getMainLooper()).postDelayed(this::load, 22000);
-            } catch (Throwable t) {
-                status.setText("启动抓取失败：" + t.getClass().getSimpleName());
-            }
-        });
-        root.addView(start);
+        // 操作
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(btn("抓取", v -> triggerFetch()), lp());
+        row1.addView(btn("添加商品", v -> addProduct()), lp());
+        root.addView(row1);
 
-        // ③ 打开本地 App 核对（不用于授权）
-        LinearLayout natives = new LinearLayout(this);
-        natives.setOrientation(LinearLayout.HORIZONTAL);
-        String[] nNames = {"京东App", "淘宝App", "拼多多App"};
-        for (int i = 0; i < nNames.length; i++) {
-            Button b = new Button(this);
-            b.setText(nNames[i]);
-            final int idx = i;
-            b.setOnClickListener(v -> openNative(idx));
-            natives.addView(b, lp());
-        }
-        root.addView(natives);
-
-        Button hide = new Button(this);
-        hide.setText("收起网页");
-        hide.setOnClickListener(v -> {
-            web.setVisibility(WebView.GONE);
-            CookieManager.getInstance().flush();
-            status.setText("登录态已保存");
-        });
-        root.addView(hide);
-
-        status = new TextView(this);
-        status.setPadding(0, 12, 0, 12);
-        status.setText("第一次使用：三个平台各在下方网页登录一次 → 点「开始抓取最低价」");
-        root.addView(status);
-
-        result = new TextView(this);
-        result.setTextSize(18f);
-        result.setTextColor(Color.parseColor("#0F766E"));
-        root.addView(result);
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(btn("登录三平台", v -> openLogin()), lp());
+        row2.addView(btn("设置", v -> openSettings()), lp());
+        root.addView(row2);
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setLoadsImagesAutomatically(false);
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         web.setWebViewClient(new WebViewClient() {
-            // 关键修复：拦掉 pinduoduo:// openapp.jdmobile:// taobao:// 之类的自定义 scheme
-            // 否则页面会显示 ERR_UNKNOWN_URL_SCHEME
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleScheme(request.getUrl().toString());
-            }
-            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleScheme(url);
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                return !(u.startsWith("http") || u.startsWith("about:"));   // 拦掉 pinduoduo:// 等
             }
         });
         web.setVisibility(WebView.GONE);
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 900));
 
         setContentView(scroll);
-
-        try { startService(new Intent(this, PriceService.class)); } catch (Throwable ignore) { }
-        load();
     }
 
-    private boolean handleScheme(String url) {
-        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("about:")) return false;
-        // 页面想拉起原生 App：静默忽略，保持在网页里继续登录
-        toastOnce("已拦截跳转：请在本页完成登录");
-        return true;
-    }
-
-    private boolean toasted = false;
-    private void toastOnce(String msg) {
-        if (toasted) return;
-        toasted = true;
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
-        new android.os.Handler(getMainLooper()).postDelayed(() -> toasted = false, 4000);
-    }
-
-    private void openNative(int idx) {
-        String kw = keyword.getText().toString().trim();
-        String url = idx == 0 ? WatchTargets.nativeJd() : idx == 1 ? WatchTargets.nativeTaobao(kw) : WatchTargets.nativePdd(kw);
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "未安装对应 App", Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, "打开失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private SharedPreferences prefs() { return getSharedPreferences("pcwatch", MODE_PRIVATE); }
-
-    private void saveKeyword() {
-        prefs().edit().putString("keyword", keyword.getText().toString().trim()).apply();
+    private Button btn(String text, android.view.View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setOnClickListener(l);
+        return b;
     }
 
     private LinearLayout.LayoutParams lp() {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     }
 
-    private void load() {
-        String raw = prefs().getString("lastResult", "");
-        String time = prefs().getString("lastTime", "");
-        if (raw == null || raw.isEmpty()) { result.setText("还没有抓取结果"); return; }
-        try {
-            JSONArray arr = new JSONArray(raw);
-            Map<String, JSONObject> by = new LinkedHashMap<>();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
-                by.put(o.optString("platform"), o);
-            }
-            StringBuilder sb = new StringBuilder();
-            String[] order = {"jd", "taobao", "pdd"};
-            String[] label = {"京东", "淘宝", "拼多多"};
-            for (int i = 0; i < order.length; i++) {
-                JSONObject o = by.get(order[i]);
-                if (o == null) { sb.append(label[i]).append("   未抓取\n"); continue; }
-                if (o.optBoolean("buyable")) {
-                    sb.append(label[i]).append("   ¥").append(o.optInt("price")).append("   ").append(o.optString("reason"));
-                } else {
-                    sb.append(label[i]).append("   ——   ").append(o.optString("reason"));
-                }
-                sb.append('\n');
-            }
-            sb.append("\n数据时间 ").append(time).append("（每小时自动刷新）");
-            result.setText(sb.toString());
-        } catch (Exception e) {
-            result.setText("结果解析失败：" + e.getMessage());
+    private void renderChips() {
+        chips.removeAllViews();
+        for (final String kw : store.products()) {
+            Button b = new Button(this);
+            b.setText(kw.length() > 12 ? kw.substring(0, 12) + "…" : kw);
+            b.setTextSize(13f);
+            b.setOnClickListener(v -> select(kw));
+            b.setOnLongClickListener(v -> { confirmRemove(kw); return true; });
+            chips.addView(b);
         }
     }
 
-    @Override protected void onResume() { super.onResume(); load(); }
+    private void select(String kw) {
+        current = kw;
+        head.setText(kw);
+        renderChips();
+        renderBody();
+    }
+
+    private void renderBody() {
+        JSONArray arr = store.resultOf(current);
+        StringBuilder sb = new StringBuilder();
+        if (arr == null) {
+            sb.append("还没有数据\n\n点「抓取」开始（首次请先点「登录三平台」各登录一次）");
+        } else {
+            int low = Integer.MAX_VALUE;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                if (o.optBoolean("buyable")) {
+                    int p = o.optInt("price");
+                    if (p > 0 && p < low) low = p;
+                }
+            }
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String name = o.optString("name");
+                if (o.optBoolean("buyable")) {
+                    int p = o.optInt("price");
+                    sb.append(name).append("   ¥").append(p);
+                    if (p == low) sb.append("   ← 最低");
+                    sb.append("   ").append(o.optString("reason"));
+                } else {
+                    sb.append(name).append("   ——   ").append(o.optString("reason"));
+                }
+                sb.append('\n');
+            }
+            sb.append("\n数据时间 ").append(store.lastTime())
+              .append(" · 每 ").append(store.intervalMinutes()).append(" 分钟自动刷新");
+        }
+        body.setText(sb.toString());
+    }
+
+    private void triggerFetch() {
+        try {
+            startService(new Intent(this, PriceService.class).putExtra("now", true));
+            Toast.makeText(this, "已开始抓取，约 30~60 秒", Toast.LENGTH_SHORT).show();
+            new android.os.Handler(getMainLooper()).postDelayed(this::renderBody, 60000);
+        } catch (Throwable t) {
+            Toast.makeText(this, "启动失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void addProduct() {
+        final EditText et = new EditText(this);
+        et.setHint("商品关键词，如：RTX 4070 SUPER 金属大师");
+        et.setInputType(InputType.TYPE_CLASS_TEXT);
+        new AlertDialog.Builder(this).setTitle("添加商品").setView(et)
+                .setPositiveButton("添加", (d, w) -> {
+                    String kw = et.getText().toString().trim();
+                    if (!kw.isEmpty()) { store.addProduct(kw); select(kw); }
+                })
+                .setNegativeButton("取消", null).show();
+    }
+
+    private void confirmRemove(final String kw) {
+        new AlertDialog.Builder(this).setTitle("移除商品")
+                .setMessage("不再盯盘：" + kw)
+                .setPositiveButton("移除", (d, w) -> {
+                    store.removeProduct(kw);
+                    select(store.products().get(0));
+                }).setNegativeButton("取消", null).show();
+    }
+
+    private void openLogin() {
+        final String[] items = {"登录京东", "登录淘宝", "登录拼多多"};
+        new AlertDialog.Builder(this).setTitle("选择要登录的平台")
+                .setItems(items, (d, which) -> {
+                    web.setVisibility(WebView.VISIBLE);
+                    web.loadUrl(WatchTargets.LOGIN[which][1]);
+                    Toast.makeText(this, "登录后点返回键回到本页即可", Toast.LENGTH_LONG).show();
+                }).show();
+    }
+
+    private void openSettings() {
+        final String[] items = {"每 30 分钟", "每 60 分钟", "每 120 分钟", "仅 WiFi 时抓取"};
+        new AlertDialog.Builder(this).setTitle("设置")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) store.setIntervalMinutes(30);
+                    if (which == 1) store.setIntervalMinutes(60);
+                    if (which == 2) store.setIntervalMinutes(120);
+                    if (which == 3) store.setWifiOnly(!store.wifiOnly());
+                    renderBody();
+                }).show();
+    }
+
+    private void showDisclaimer() {
+        new AlertDialog.Builder(this)
+                .setTitle("使用前请知悉")
+                .setMessage("1. 价格获取发生在你的设备上，使用你自己的账号与网络。\n"
+                        + "2. 请自行遵守各平台的用户协议。\n"
+                        + "3. 本应用不上传任何数据，所有记录只保存在本机。\n"
+                        + "4. 价格仅供参考，以下单页面为准。")
+                .setPositiveButton("我已知悉", (d, w) -> store.acceptDisclaimer())
+                .setCancelable(false).show();
+    }
+
+    @Override protected void onResume() { super.onResume(); if (current != null) renderBody(); }
 }
