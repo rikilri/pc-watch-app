@@ -71,40 +71,6 @@ public class LoginActivity extends Activity {
         slp.topMargin = dp(6);
         root.addView(slogan, slp);
 
-        // 本机号码一键登录
-        number = Auth.ownNumber(this);
-        Button oneTap = new Button(this);
-        oneTap.setAllCaps(false);
-        oneTap.setText(number == null ? "本机号码一键登录" : Auth.mask(number) + " 一键登录");
-        oneTap.setTextSize(16f);
-        oneTap.setTextColor(Color.WHITE);
-        GradientDrawable ob = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{BLUE, PINK});
-        ob.setCornerRadius(dp(26));
-        oneTap.setBackground(ob);
-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-        olp.topMargin = dp(28);
-        root.addView(oneTap, olp);
-        oneTap.setOnClickListener(v -> {
-            if (Auth.ownNumber(this) == null) {
-                toast("正在尝试读取本机号码…");
-                askPhone();     // 仅在系统完全读不到时，问一次
-            } else {
-                toast("一键登录已就绪，选下面任一平台");
-            }
-        });
-
-        phoneLabel = new TextView(this);
-        phoneLabel.setText(number == null ? "未能读取本机号码（多数机型需运营商支持）" : "本机号码 " + Auth.mask(number));
-        phoneLabel.setTextSize(11f);
-        phoneLabel.setTextColor(SUB);
-        phoneLabel.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = dp(8);
-        root.addView(phoneLabel, plp);
-
         // 三平台
         rowsBox = new LinearLayout(this);
         rowsBox.setOrientation(LinearLayout.VERTICAL);
@@ -148,7 +114,11 @@ public class LoginActivity extends Activity {
         setContentView(scroll);
         renderRows();
         requestPhonePermission();
+        if (Auth.ownNumber(this) == null) phoneLabel.postDelayed(this::askPhoneSilently, 900);
     }
+
+    /** 首次无号码时静默询问一次 */
+    private void askPhoneSilently() { askPhone(); }
 
     /** 录入本机号码（SIM 读不到时的兜底，存本机） */
     private void askPhone() {
@@ -166,8 +136,7 @@ public class LoginActivity extends Activity {
                     Auth.setPhone(this, n);
                     number = n;
                     phoneLabel.setText("本机号码 " + Auth.mask(n));
-                    toast("已保存，去京东登录页试试");
-                    openLogin("jd", "京东");
+                    toast("已保存，之后点各平台的「自动登录」即可");
                 })
                 .setNegativeButton("取消", null)
                 .show();
@@ -210,18 +179,32 @@ public class LoginActivity extends Activity {
             stlp.rightMargin = dp(12);
             row.addView(st, stlp);
 
+            Button auto = new Button(this);
+            auto.setAllCaps(false);
+            auto.setText("自动登录");
+            auto.setTextSize(12f);
+            auto.setTextColor(Color.WHITE);
+            GradientDrawable ab = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{BLUE, PINK});
+            ab.setCornerRadius(dp(18));
+            auto.setBackground(ab);
+            auto.setOnClickListener(v -> openLogin(key, name, true));
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(92), dp(36));
+            alp.rightMargin = dp(8);
+            row.addView(auto, alp);
+
             Button b = new Button(this);
             b.setAllCaps(false);
             b.setText(in ? "重新登录" : "登录");
-            b.setTextSize(13f);
+            b.setTextSize(12f);
             b.setTextColor(PINK);
             GradientDrawable bb = new GradientDrawable();
             bb.setColor(Color.TRANSPARENT);
             bb.setStroke(dp(1), PINK);
             bb.setCornerRadius(dp(18));
             b.setBackground(bb);
-            b.setOnClickListener(v -> openLogin(key, name));
-            row.addView(b, new LinearLayout.LayoutParams(dp(92), dp(36)));
+            b.setOnClickListener(v -> openLogin(key, name, false));
+            row.addView(b, new LinearLayout.LayoutParams(dp(80), dp(36)));
 
             rowsBox.addView(row);
             if (i < Auth.PLATFORMS.length - 1) {
@@ -233,14 +216,14 @@ public class LoginActivity extends Activity {
         }
     }
 
-    private void openLogin(String key, String name) {
+    private void openLogin(String key, String name, boolean auto) {
         String url;
         switch (key) {
             case "jd": url = "https://plogin.m.jd.com/login/login"; break;
             case "taobao": url = "https://login.taobao.com/member/login.jhtml"; break;
             default: url = "https://mobile.yangkeduo.com/login.html"; break;
         }
-        LoginDialog d = new LoginDialog(this, name, url, () -> {
+        LoginDialog d = new LoginDialog(this, name, url, auto, () -> {
             CookieManager.getInstance().flush();
             renderRows();
         });
