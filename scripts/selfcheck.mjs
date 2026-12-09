@@ -52,12 +52,17 @@ const main = read(SRC + 'MainActivity.java');
 if (!main) {
   errors.push('MainActivity.java 缺失');
 } else {
-  const forbidden = ['大盘形势', '价格曲线', '三平台比价', '下个周期形势', '最低价商品'];
-  for (const f of forbidden) {
-    if (main.includes(f)) errors.push(`功能页应为空壳，但出现了「${f}」——请先在分支里设计，不要直接塞回主页`);
+  const required = ['大盘形势', '今日最低价', '较昨日', '昨日均价', '本周低点', '区间振幅',
+                    '历史底价', '底价差价', '价格曲线', '年度', '月度', '周度',
+                    '下周形势', '最低价商品', '容量 / 尺寸', '直达商品页', '复制链接', '刷新'];
+  for (const r of required) {
+    if (!main.includes(r)) errors.push(`功能页壳子缺少「${r}」`);
   }
-  if (!main.includes('功能页正在重建')) notes.push('功能页处于占位状态（预期）');
-  if (main.length > 6000) errors.push(`功能页内容过多（${main.length} 字节），说明有业务逻辑被塞回`);
+  // 壳子阶段不允许把抓取逻辑塞回主页
+  for (const banned of ['WebView', 'PriceService', 'CookieManager', 'evaluateJavascript']) {
+    if (main.includes(banned)) errors.push(`功能页壳子不应包含抓取逻辑：${banned}`);
+  }
+  notes.push('功能页为静态壳子（示例数据）');
 }
 
 // ── 4) 清单完整性 ──
