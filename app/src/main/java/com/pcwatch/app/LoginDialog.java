@@ -72,7 +72,34 @@ public class LoginDialog extends Dialog {
         hint.setTextColor(Color.parseColor("#8A90A8"));
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, 0, 0, dp(10));
-        root.addView(hint);
+        hint.setOnClickListener(v -> dump());
+
+        LinearLayout tools = new LinearLayout(getContext());
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setPadding(0, 0, 0, dp(8));
+
+        Button dumpBtn = new Button(getContext());
+        dumpBtn.setAllCaps(false);
+        dumpBtn.setText("诊断页面结构");
+        dumpBtn.setTextSize(12f);
+        dumpBtn.setTextColor(Color.parseColor("#3A5CC8"));
+        dumpBtn.setBackgroundColor(Color.TRANSPARENT);
+        dumpBtn.setOnClickListener(v -> dump());
+        tools.addView(dumpBtn, new LinearLayout.LayoutParams(0, dp(34), 1f));
+
+        Button retry = new Button(getContext());
+        retry.setAllCaps(false);
+        retry.setText("重跑自动流程");
+        retry.setTextSize(12f);
+        retry.setTextColor(Color.parseColor("#F76A96"));
+        retry.setBackgroundColor(Color.TRANSPARENT);
+        retry.setOnClickListener(v -> {
+            if (phone == null) { step("没有号码：请先录入本机号码"); return; }
+            web.evaluateJavascript(injector(phone), value -> step("已重新开始自动流程"));
+        });
+        tools.addView(retry, new LinearLayout.LayoutParams(0, dp(34), 1f));
+
+        root.addView(tools);
 
         web = new WebView(getContext());
         WebSettings s = web.getSettings();
@@ -135,6 +162,25 @@ public class LoginDialog extends Dialog {
             win.setAttributes(lp);
             win.setWindowAnimations(android.R.style.Animation_InputMethod);
         }
+    }
+
+    /** 把页面里的 input / button 结构导出到剪贴板与提示条 */
+    private void dump() {
+        String js = "(function(){"
+                + "function txt(e){return ((e.innerText||'')+(e.value||'')).replace(/\\s+/g,' ').trim().slice(0,20);}"
+                + "var ins=[].slice.call(document.querySelectorAll('input')).slice(0,8).map(function(e){"
+                + "  return 'input['+(e.type||'')+'|'+(e.name||'')+'|'+(e.id||'')+'|'+(e.placeholder||'')+'|'+(e.className||'').slice(0,24)+']';});"
+                + "var bs=[].slice.call(document.querySelectorAll('a,button,div,span')).filter(function(e){var t=txt(e);return t&&t.length<14;}).slice(0,14).map(function(e){return 'btn['+txt(e)+']';});"
+                + "return 'URL:'+location.host+'\\n'+ins.join('\\n')+'\\n'+bs.join('\\n');})()";
+        web.evaluateJavascript(js, value -> {
+            String text = value == null ? "(空)" : value.replace("\\n", "\n").replace("\\", "");
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("hw-dump", text));
+            } catch (Throwable ignore) { }
+            step("已复制页面结构到剪贴板（贴给我即可）");
+        });
     }
 
     private void step(String s) {
