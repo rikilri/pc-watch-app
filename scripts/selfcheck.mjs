@@ -54,7 +54,7 @@ for (const sc of contract.screens || []) {
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
   }
 }
-if (!logosSrc.includes('好物') || !logosSrc.includes('DP')) errors.push('LogoView 缺少「好物 / DP」标识')
+if (!logosSrc.includes('superellipse') || !logosSrc.includes('价签')) errors.push('LogoView 缺少超椭圆价签图形')
 if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity')) {
   errors.push('Manifest 未注册启动页/登录页')
 }

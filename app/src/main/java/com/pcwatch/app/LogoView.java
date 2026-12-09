@@ -5,99 +5,108 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RectF;
+import android.graphics.Path;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
 /**
- * 品牌标识：圆角徽章 + 「hwdp」字母（薄荷→天蓝→珊瑚渐变）。
- * progress 0→1 做入场：徽章描边扫过、字母上浮淡入。
+ * 品牌标识：小米式超椭圆（squircle）+ 白色价签图形。
+ * 价签 = 圆角方框 + 穿孔点 + 右上斜切口，纯图形语言，无文字。
+ * invert=true 时反色（白底 + 橙价签），用于橙色启动页。
  */
 public class LogoView extends View {
 
-    private static final int BADGE = Color.parseColor("#0A1216");
-    private static final int MINT = Color.parseColor("#5EEAD4");
-    private static final int SKY = Color.parseColor("#38BDF8");
-    private static final int CORAL = Color.parseColor("#FB7185");
+    private static final int ORANGE = Color.parseColor("#FF5A00");
+    private static final int ORANGE2 = Color.parseColor("#FF8C14");
+    private static final int WHITE = Color.WHITE;
 
-    private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint cnPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint enPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint squirclePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint notchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     private float progress = 1f;
-    private boolean showBadge = true;
+    private boolean invert = false;
 
     public LogoView(Context c) { this(c, null); }
 
     public LogoView(Context c, AttributeSet a) {
         super(c, a);
-        badgePaint.setStyle(Paint.Style.FILL);
-        badgePaint.setColor(BADGE);
-
-        ringPaint.setStyle(Paint.Style.STROKE);
-        ringPaint.setStrokeWidth(dp(1.6f));
-
-        cnPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        cnPaint.setTextAlign(Paint.Align.CENTER);
-        enPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        enPaint.setTextAlign(Paint.Align.CENTER);
-        enPaint.setLetterSpacing(0.22f);
+        glyphPaint.setStyle(Paint.Style.STROKE);
+        glyphPaint.setStrokeJoin(Paint.Join.ROUND);
+        glyphPaint.setStrokeCap(Paint.Cap.BUTT);
+        notchPaint.setStyle(Paint.Style.STROKE);
+        notchPaint.setStrokeCap(Paint.Cap.BUTT);
+        dotPaint.setStyle(Paint.Style.FILL);
     }
 
     public void setProgress(float p) { progress = Math.max(0f, Math.min(1f, p)); invalidate(); }
-    public void setShowBadge(boolean v) { showBadge = v; invalidate(); }
+
+    /** true = 白底橙价签（橙色背景上用），false = 橙底白价签 */
+    public void setInvert(boolean v) { invert = v; invalidate(); }
 
     @Override protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         float size = Math.min(w, h);
         float cx = w / 2f, cy = h / 2f;
+        float scale = 0.88f + 0.12f * progress;
 
-        if (showBadge) {
-            float inset = size * 0.02f;
-            RectF box = new RectF(inset, inset, w - inset, h - inset);
-            float r = size * 0.27f * (0.9f + 0.1f * progress);
-            canvas.drawRoundRect(box, r, r, badgePaint);
+        canvas.save();
+        canvas.scale(scale, scale, cx, cy);
 
-            ringPaint.setShader(new LinearGradient(0, 0, w, h,
-                    new int[]{MINT, SKY, CORAL}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-            ringPaint.setAlpha((int) (235 * progress));
-            float o = size * 0.055f;
-            RectF ring = new RectF(o, o, w - o, h - o);
-            canvas.drawRoundRect(ring, size * 0.24f, size * 0.24f, ringPaint);
-        }
+        int[] colors = invert ? new int[]{WHITE, WHITE} : new int[]{ORANGE, ORANGE2};
+        LinearGradient bgGrad = new LinearGradient(0, 0, 0, size, colors,
+                new float[]{0f, 1f}, Shader.TileMode.CLAMP);
 
-        int[] colors = new int[]{MINT, SKY, CORAL};
-        float[] stops = new float[]{0f, 0.55f, 1f};
+        // 超椭圆底形
+        squirclePaint.setShader(bgGrad);
+        squirclePaint.setAlpha((int) (255 * progress));
+        canvas.drawPath(superellipse(cx, cy, size * 0.5f - size * 0.01f), squirclePaint);
 
-        // 汉字艺术字「好物」
-        cnPaint.setTextSize(size * 0.33f);
-        cnPaint.setShader(new LinearGradient(cx - size * 0.3f, 0, cx + size * 0.3f, 0,
-                colors, stops, Shader.TileMode.CLAMP));
-        cnPaint.setAlpha((int) (255 * progress));
-        // 略粗：描边同色加粗，做出艺术字的力量感
-        cnPaint.setStyle(Paint.Style.FILL_AND_STROKE);
-        cnPaint.setStrokeWidth(size * 0.006f);
+        int glyphColor = invert ? ORANGE : WHITE;
+        float s = size * 0.30f;          // 价签半边长
+        float lw = size * 0.058f;
 
-        // 大写「D P」
-        enPaint.setTextSize(size * 0.24f);
-        enPaint.setShader(new LinearGradient(cx - size * 0.2f, 0, cx + size * 0.2f, 0,
-                colors, stops, Shader.TileMode.CLAMP));
-        enPaint.setAlpha((int) (255 * progress));
+        // 价签外框
+        glyphPaint.setColor(glyphColor);
+        glyphPaint.setStrokeWidth(lw);
+        glyphPaint.setAlpha((int) (255 * progress));
+        float r = size * 0.10f;
+        canvas.drawRoundRect(cx - s, cy - s, cx + s, cy + s, r, r, glyphPaint);
 
-        Paint.FontMetrics cnFm = cnPaint.getFontMetrics();
-        Paint.FontMetrics enFm = enPaint.getFontMetrics();
-        float cnH = cnFm.descent - cnFm.ascent;
-        float enH = enFm.descent - enFm.ascent;
-        float gap = size * 0.045f;
-        float total = cnH + gap + enH;
-        float top = cy - total / 2f;
-        float lift = size * 0.05f * (1f - progress);
+        // 穿孔点
+        dotPaint.setColor(glyphColor);
+        dotPaint.setAlpha((int) (255 * progress));
+        canvas.drawCircle(cx - s * 0.55f, cy - s * 0.55f, size * 0.045f, dotPaint);
 
-        canvas.drawText("好物", cx, top - cnFm.ascent + lift, cnPaint);
-        canvas.drawText("DP", cx, top + cnH + gap - enFm.ascent + lift, enPaint);
+        // 右上斜切口（用底色擦除）
+        notchPaint.setShader(invert ? null : bgGrad);
+        notchPaint.setColor(invert ? WHITE : ORANGE);
+        notchPaint.setStrokeWidth(size * 0.085f);
+        notchPaint.setAlpha((int) (255 * progress));
+        float a = (float) Math.toRadians(45);
+        float nx = (float) Math.cos(a), ny = (float) Math.sin(a);
+        canvas.drawLine(cx + s * 0.55f, cy - s * 0.95f,
+                        cx + s * 1.05f, cy - s * 0.45f, notchPaint);
+
+        canvas.restore();
     }
 
-    private float dp(float v) { return v * getResources().getDisplayMetrics().density; }
+    /** 小米式超椭圆：|x|^n + |y|^n = 1，n≈4.2 */
+    private Path superellipse(float cx, float cy, float a) {
+        Path p = new Path();
+        int n = 720;
+        double e = 4.2;
+        for (int i = 0; i <= n; i++) {
+            double t = 2 * Math.PI * i / n;
+            double ct = Math.cos(t), st = Math.sin(t);
+            float x = (float) (a * Math.signum(ct) * Math.pow(Math.abs(ct), 2 / e));
+            float y = (float) (a * Math.signum(st) * Math.pow(Math.abs(st), 2 / e));
+            if (i == 0) p.moveTo(cx + x, cy + y);
+            else p.lineTo(cx + x, cy + y);
+        }
+        p.close();
+        return p;
+    }
 }
