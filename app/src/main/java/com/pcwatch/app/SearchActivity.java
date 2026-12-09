@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -36,7 +38,7 @@ public class SearchActivity extends Activity {
     private static final int GOLD = Color.parseColor("#C77A1A");
 
     private EditText input;
-    private LinearLayout resultBox;
+    private LinearLayout resultBox, suggestBox;
     private TextView countText;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -107,6 +109,14 @@ public class SearchActivity extends Activity {
         bar.addView(search);
         root.addView(bar);
 
+        // 联想词区（搜索建议）
+        suggestBox = new LinearLayout(this);
+        suggestBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sglp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sglp.topMargin = dp(4);
+        root.addView(suggestBox, sglp);
+
         // 结果计数
         countText = new TextView(this);
         countText.setTextSize(12f);
@@ -131,11 +141,40 @@ public class SearchActivity extends Activity {
 
         input.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            public void onTextChanged(CharSequence s, int a, int b, int c) { doSearch(); }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { onKeyword(); }
             public void afterTextChanged(android.text.Editable e) { }
         });
 
         doSearch();
+        refreshSuggest();
+    }
+
+    private void onKeyword() { doSearch(); refreshSuggest(); }
+
+    private void refreshSuggest() {
+        suggestBox.removeAllViews();
+        final String kw = input.getText().toString().trim();
+        if (kw.isEmpty()) return;
+        SuggestFetcher.taobao(kw, list -> {
+            if (list.isEmpty()) return;
+            TextView cap = new TextView(SearchActivity.this);
+            cap.setText("搜索建议");
+            cap.setTextSize(11f);
+            cap.setTextColor(SUB);
+            suggestBox.addView(cap);
+            LinearLayout row = new LinearLayout(SearchActivity.this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            for (final String s2 : list) {
+                TextView chip = new TextView(SearchActivity.this);
+                chip.setText(s2);
+                chip.setTextSize(13f);
+                chip.setTextColor(TEAL);
+                chip.setPadding(dp(6), dp(8), dp(6), dp(8));
+                chip.setOnClickListener(v -> { input.setText(s2); input.setSelection(s2.length()); });
+                row.addView(chip);
+            }
+            suggestBox.addView(row);
+        });
     }
 
     private void doSearch() {
@@ -175,7 +214,13 @@ public class SearchActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         card.setLayoutParams(lp);
-        card.setOnClickListener(v -> toast("已选中：" + r.title + "\n（接流程后进入规格匹配/比价）"));
+        card.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.link)));
+            } catch (Throwable t) {
+                toast("跳转失败：" + t.getMessage());
+            }
+        });
 
         // 平台标签 + 店铺
         LinearLayout top = new LinearLayout(this);
