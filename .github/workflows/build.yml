@@ -39,6 +39,11 @@ jobs:
         uses: android-actions/setup-android@v3
         continue-on-error: true
 
+      - name: 自检（UI 契约 / 型号校验 / 构建完整性）
+        run: |
+          set -o pipefail
+          node scripts/selfcheck.mjs | tee -a /tmp/ci.log
+
       - name: Install SDK packages and build (log everything)
         run: |
           set +e
