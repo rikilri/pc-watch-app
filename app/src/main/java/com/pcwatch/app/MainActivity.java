@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         List<String> ps = store.products();
         select(ps.get(0));
         try { startService(new Intent(this, PriceService.class)); } catch (Throwable ignore) { }
+        autoFetchIfStale();
     }
 
     private void fallback(Throwable t) {
@@ -649,6 +650,31 @@ public class MainActivity extends Activity {
         if (ok == 0) curveMeta.setText("三平台都没拿到价格" + why);
     }
 
+    /** 进入页面自动抓一次；5 分钟内抓过则跳过，避免频繁打扰 */
+    private void autoFetchIfStale() {
+        long last = store.lastFetchAt();
+        if (System.currentTimeMillis() - last < 5 * 60 * 1000L) return;
+        try {
+            startService(new Intent(this, PriceService.class).putExtra("now", true));
+        } catch (Throwable ignore) { }
+    }
+
+    /** 后台抓完自动回显（每 15 秒看一次，有变化才重绘） */
+    private final android.os.Handler uiTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private long lastSeenAt = 0;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (current != null) {
+                long at = store.lastFetchAt();
+                if (at != lastSeenAt) {
+                    lastSeenAt = at;
+                    render();
+                }
+            }
+            uiTick.postDelayed(this, 15000);
+        }
+    };
+
     private void triggerFetch() {
         try {
             startService(new Intent(this, PriceService.class).putExtra("now", true));
@@ -715,8 +741,13 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         try { android.webkit.CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
+        uiTick.removeCallbacks(tick);
         if (current != null) render();
         checkSessions();
+        autoFetchIfStale();
+        lastSeenAt = store.lastFetchAt();
+        uiTick.removeCallbacks(tick);
+        uiTick.postDelayed(tick, 15000);
     }
 
     /** 有过登录记录但现在掉线 → 回登录页补登 */
@@ -744,6 +775,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         try { android.webkit.CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
+        uiTick.removeCallbacks(tick);
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }

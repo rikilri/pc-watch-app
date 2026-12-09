@@ -51,7 +51,8 @@ public class Store {
             JSONObject all = new JSONObject(sp.getString("results", "{}"));
             all.put(kw, platforms);
             sp.edit().putString("results", all.toString())
-              .putString("lastTime", now()).apply();
+              .putString("lastTime", now())
+              .putLong("lastAt", System.currentTimeMillis()).apply();
         } catch (Exception ignore) { }
     }
 
@@ -63,6 +64,9 @@ public class Store {
     }
 
     public String lastTime() { return sp.getString("lastTime", ""); }
+
+    /** 上次抓取完成的时间戳（ms），0 表示从未抓过 */
+    public long lastFetchAt() { return sp.getLong("lastAt", 0L); }
 
     // ── 上次价格（算涨跌） ────────────────────────
     public int lastPrice(String kw, String platform) {
