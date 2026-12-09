@@ -127,6 +127,35 @@ public class LoginActivity extends Activity {
         if (Auth.ownNumber(this) == null) phoneLabel.postDelayed(this::askPhoneSilently, 900);
     }
 
+    /** 手动修改号码（显示完整号码，改完立即生效） */
+    private void editPhone() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        et.setTextColor(INK);
+        String cur = Auth.getPhone(this);
+        if (cur != null) et.setText(cur);
+        et.setHint("11 位手机号");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("本机号码")
+                .setMessage("确认是你自己的号码，自动登录会把它填进平台登录页")
+                .setView(et)
+                .setPositiveButton("保存", (d, w) -> {
+                    String n = Auth.clean(et.getText().toString());
+                    if (n == null) { toast("格式不对（11 位，1 开头）"); return; }
+                    Auth.setPhone(this, n);
+                    number = n;
+                    phoneLabel.setText("本机号码 " + n.substring(0, 3) + "****" + n.substring(7) + "（手动·点此修改）");
+                    toast("已保存 " + n);
+                })
+                .setNeutralButton("清除", (d, w) -> {
+                    Auth.clearPhone(this);
+                    number = Auth.ownNumber(this);
+                    phoneLabel.setText("未读到本机号码 · 点此录入");
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     /** 首次无号码时静默询问一次 */
     private void askPhoneSilently() { askPhone(); }
 
@@ -216,6 +245,23 @@ public class LoginActivity extends Activity {
             b.setOnClickListener(v -> openLogin(key, name, false));
             row.addView(b, new LinearLayout.LayoutParams(dp(72), dp(34)));
 
+            if ("jd".equals(key)) {
+                Button qr = new Button(this);
+                qr.setAllCaps(false);
+                qr.setText("扫码");
+                qr.setTextSize(11f);
+                qr.setTextColor(BLUE);
+                GradientDrawable qb = new GradientDrawable();
+                qb.setColor(Color.TRANSPARENT);
+                qb.setStroke(dp(1), BLUE);
+                qb.setCornerRadius(dp(18));
+                qr.setBackground(qb);
+                qr.setOnClickListener(v -> openLogin(key, name, false, "https://passport.jd.com/new/login.aspx"));
+                LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(dp(52), dp(34));
+                qlp.leftMargin = dp(6);
+                row.addView(qr, qlp);
+            }
+
             rowsBox.addView(row);
             if (i < Auth.PLATFORMS.length - 1) {
                 View line = new View(this);
@@ -226,13 +272,16 @@ public class LoginActivity extends Activity {
         }
     }
 
-    private void openLogin(String key, String name, boolean auto) {
+    private void openLogin(String key, String name, boolean auto) { openLogin(key, name, auto, null); }
+
+    private void openLogin(String key, String name, boolean auto, String overrideUrl) {
         String url;
         switch (key) {
             case "jd": url = "https://plogin.m.jd.com/login/login"; break;
             case "taobao": url = "https://login.taobao.com/member/login.jhtml"; break;
             default: url = "https://mobile.yangkeduo.com/login.html"; break;
         }
+        if (overrideUrl != null) url = overrideUrl;
         LoginDialog d = new LoginDialog(this, name, url, auto, () -> {
             CookieManager.getInstance().flush();
             renderRows();

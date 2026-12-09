@@ -127,7 +127,12 @@ public class LoginDialog extends Dialog {
                 v.evaluateJavascript(injector(phone), value -> step("自动流程已启动"));
                 v.postDelayed(() -> v.evaluateJavascript("document.title", t -> {
                     String s2 = t == null ? "" : t.replace("\"", "");
-                    if (s2.startsWith("HW|")) step("进度：" + s2.substring(3));
+                    if (s2.startsWith("HW|")) {
+                        String st = s2.substring(3);
+                        if (st.startsWith("filled:")) step("已填入尾号 " + st.substring(7) + "（不对就关掉去登录页改号码）");
+                        else if (st.startsWith("riskblock")) step("平台风控拒绝该号码 → 建议改用「扫码」登录");
+                        else step("进度：" + st);
+                    }
                 }), 6200);
             }
         });
@@ -260,7 +265,7 @@ public class LoginDialog extends Dialog {
             + "function step2(){var i=pickPhone();if(!i){mark('noinput');return;}"
             + "  if((i.value||'').length>=11){mark('filled');return;}"
             + "  var got=nativeSet(i,P);"
-            + "  mark((got&&got.length>=11)?'filled':'fillfail');}"
+            + "  mark((got&&got.length>=11)?('filled:'+got.substring(7)):'fillfail');}"
             + "function step3(){if(didAgree)return;if(tickAgree()){didAgree=true;mark('agreed');}}"
             + "function step4(){if(didSend)return;var r=clickText(/\\u83b7\\u53d6\\u77ed\\u4fe1\\u9a8c\\u8bc1\\u7801|\\u83b7\\u53d6\\u9a8c\\u8bc1\\u7801|\\u53d1\\u9001\\u77ed\\u4fe1|\\u53d1\\u9001\\u9a8c\\u8bc1\\u7801|\\u514d\\u8d39\\u83b7\\u53d6/,16);"
             + "  if(r){didSend=true;mark(captcha()?'sent+captcha':'sent:'+r);}else{mark(captcha()?'captcha':'nosend');}}"

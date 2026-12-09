@@ -60,11 +60,25 @@ public class Auth {
     }
 
     // ── 本机号码：先读 SIM，读不到就用用户自己保存的号码 ──
+    /** 号码来源：sim / manual / none */
+    public static String phoneSource(Context ctx) {
+        return prefs(ctx).getString("own_phone_src", prefs(ctx).contains("own_phone") ? "manual" : "none");
+    }
+
     public static String ownNumber(Context ctx) {
+        String sim = simNumber(ctx);
         String saved = getPhone(ctx);
+        // SIM 读到的号优先（更可靠），用户手填的作为兜底
+        if (sim != null) return sim;
         if (saved != null) return saved;
+        return null;
+    }
+
+    private static String simNumber(Context ctx) {
+        String saved = null;
         try {
             TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+            // 保持在 try 内读取 SIM
             String n = tm == null ? null : tm.getLine1Number();
             if (n == null || n.trim().isEmpty()) {
                 SubscriptionManager sm = (SubscriptionManager) ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
@@ -86,7 +100,11 @@ public class Auth {
     }
 
     public static void setPhone(Context ctx, String number) {
-        prefs(ctx).edit().putString("own_phone", clean(number)).apply();
+        prefs(ctx).edit().putString("own_phone", clean(number)).putString("own_phone_src", "manual").apply();
+    }
+
+    public static void clearPhone(Context ctx) {
+        prefs(ctx).edit().remove("own_phone").remove("own_phone_src").apply();
     }
 
     public static String getPhone(Context ctx) {
