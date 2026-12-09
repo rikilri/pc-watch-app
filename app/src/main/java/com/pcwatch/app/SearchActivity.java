@@ -67,7 +67,15 @@ public class SearchActivity extends Activity {
         title.setTextSize(18f);
         title.setTextColor(INK);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        head.addView(title);
+        head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView keyBtn = new TextView(this);
+        keyBtn.setText(JdUnion.configured(this) ? "京东Key✓" : "京东Key");
+        keyBtn.setTextSize(12f);
+        keyBtn.setTextColor(JdUnion.configured(this) ? Color.parseColor("#1F9D6B") : Color.parseColor("#E08A00"));
+        keyBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        keyBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
+        keyBtn.setOnClickListener(v -> showJdKeyDialog());
+        head.addView(keyBtn);
         root.addView(head);
 
         // 搜索框
@@ -182,12 +190,39 @@ public class SearchActivity extends Activity {
         String kw = input.getText().toString().trim();
         if (kw.isEmpty()) { countText.setText("输入关键词开始检索"); return; }
 
-        List<SearchResult> list = SearchSource.query(kw);
-        countText.setText("找到 " + list.size() + " 条结果 · " + kw);
+        // 已配置京东 Key → 真实搜索
+        if (JdUnion.configured(this)) {
+            countText.setText("正在从京东联盟搜索「" + kw + "」…");
+            JdUnion.search(this, kw, (items, err) -> {
+                if (err != null) {
+                    countText.setText("京东搜索失败：" + err);
+                    renderList(items.isEmpty() ? SearchSource.query(kw) : items, kw, true);
+                } else {
+                    renderList(items, kw, false);
+                }
+            });
+            return;
+        }
 
-        if (list.isEmpty()) {
+        // 未配置 → 假数据 + 提示
+        List<SearchResult> list = SearchSource.query(kw);
+        countText.setText("示例数据 " + list.size() + " 条 · 点右上角「京东Key」接真实数据");
+        renderList(list, kw, false);
+
+    }
+
+    private void renderList(List<SearchResult> list, String kw, boolean showError) {
+        if (showError) {
+            TextView warn = new TextView(this);
+            warn.setText("京东接口调用失败，以下为示例数据");
+            warn.setTextSize(11f);
+            warn.setTextColor(Color.parseColor("#E08A00"));
+            warn.setPadding(0, dp(6), 0, dp(6));
+            resultBox.addView(warn);
+        }
+        if (list == null || list.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("没有匹配「" + kw + "」的结果\n（示例数据支持：5060 Ti / DDR5 6000 / 9800X3D）");
+            empty.setText("没有匹配「" + kw + "」的结果");
             empty.setTextSize(13f);
             empty.setTextColor(SUB);
             empty.setGravity(Gravity.CENTER);
@@ -195,10 +230,37 @@ public class SearchActivity extends Activity {
             resultBox.addView(empty);
             return;
         }
-
         for (final SearchResult r : list) {
             resultBox.addView(itemCard(r));
         }
+    }
+
+    /** 录入京东联盟 appKey / secretKey（存手机本地） */
+    private void showJdKeyDialog() {
+        final EditText appKey = new EditText(this);
+        appKey.setHint("appKey");
+        appKey.setTextSize(14f);
+        final EditText secret = new EditText(this);
+        secret.setHint("secretKey");
+        secret.setTextSize(14f);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(appKey);
+        box.addView(secret);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("京东联盟 Key")
+                .setMessage("存本机，不上传。从 union.jd.com 导购媒体管理「查看」获取")
+                .setView(box)
+                .setPositiveButton("保存", (d, w) -> {
+                    String a = appKey.getText().toString().trim();
+                    String s2 = secret.getText().toString().trim();
+                    if (a.isEmpty() || s2.isEmpty()) { toast("两项都要填"); return; }
+                    JdUnion.saveKeys(this, a, s2);
+                    toast("已保存，重新搜索生效");
+                    doSearch();
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private LinearLayout itemCard(final SearchResult r) {
