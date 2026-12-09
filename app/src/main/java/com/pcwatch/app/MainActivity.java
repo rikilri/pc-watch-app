@@ -458,7 +458,9 @@ public class MainActivity extends Activity {
         float[] series = historySeries(current);
         spark.setValues(series);
         String[] rn = {"年度", "月度", "周度"};
-        curveMeta.setText(rn[range] + "走势 · 已记录 " + series.length + " 次抓取");
+        int cnt = store.history(current, 0).size();
+        curveMeta.setText(rn[range] + "走势 · 已记录 " + cnt + " 次抓取"
+                + (cnt < 2 ? "（再抓 " + (2 - cnt) + " 次即可成线）" : ""));
 
         if (series.length >= 2) {
             float first = series[0], last = series[series.length - 1];
@@ -562,15 +564,32 @@ public class MainActivity extends Activity {
     }
 
     // ───────────────────────── 数据辅助 ─────────────────────────
+    /** 按区间取历史：range 0=年 1=月 2=周 */
     private float[] historySeries(String kw) {
-        try {
-            String raw = getSharedPreferences("pcwatch", MODE_PRIVATE).getString("hist|" + kw, "");
-            if (raw == null || raw.isEmpty()) return new float[0];
-            JSONArray a = new JSONArray(raw);
-            float[] out = new float[a.length()];
-            for (int i = 0; i < a.length(); i++) out[i] = (float) a.getDouble(i);
+        long span = range == 0 ? 365L * 24 * 3600 * 1000
+                 : range == 1 ? 30L * 24 * 3600 * 1000
+                 : 7L * 24 * 3600 * 1000;
+        java.util.List<long[]> pts = store.history(kw, System.currentTimeMillis() - span);
+        if (pts.size() >= 2) {
+            float[] out = new float[pts.size()];
+            for (int i = 0; i < pts.size(); i++) out[i] = (float) pts.get(i)[1];
             return out;
-        } catch (Exception e) { return new float[0]; }
+        }
+        // 只有一个点（或没有）：用当前快照补一条，保证曲线不是空白
+        JSONArray arr = store.resultOf(kw);
+        int low = Integer.MAX_VALUE;
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o != null && o.optBoolean("buyable")) {
+                int p = o.optInt("price");
+                if (p > 0 && p < low) low = p;
+            }
+        }
+        if (pts.size() == 1 && low != Integer.MAX_VALUE) {
+            return new float[]{(float) pts.get(0)[1], (float) low};
+        }
+        if (low != Integer.MAX_VALUE) return new float[]{(float) low};
+        return new float[0];
     }
 
     private String vendorOf(String kw) {
@@ -655,7 +674,16 @@ public class MainActivity extends Activity {
                 .setCancelable(false).show();
     }
 
-    @Override protected void onResume() { super.onResume(); if (current != null) render(); }
+    @Override protected void onResume() {
+        super.onResume();
+        try { android.webkit.CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
+        if (current != null) render();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        try { android.webkit.CookieManager.getInstance().flush(); } catch (Throwable ignore) { }
+    }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }

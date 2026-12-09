@@ -80,21 +80,49 @@ public class Store {
         } catch (Exception ignore) { }
     }
 
-    /** 追加一次历史价格（最多保留 30 次） */
+    /** 追加一次历史价格：{t:时间戳ms, p:价格}，最多保留 200 条 */
     public void appendHistory(String kw, int price) {
         if (price <= 0) return;
         try {
-            JSONArray a = new JSONArray(sp.getString("hist|" + kw, "[]"));
+            JSONArray a = new JSONArray(sp.getString("hist2|" + kw, "[]"));
             JSONArray out = new JSONArray();
-            for (int i = 0; i < a.length(); i++) out.put(a.getDouble(i));
-            out.put(price);
-            while (out.length() > 30) {
+            long now = System.currentTimeMillis();
+            // 同一分钟内重复抓取则覆盖最后一条，避免曲线锯齿
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                if (i == a.length() - 1 && now - o.optLong("t") < 60_000L) continue;
+                out.put(o);
+            }
+            JSONObject item = new JSONObject();
+            item.put("t", now);
+            item.put("p", price);
+            out.put(item);
+            while (out.length() > 200) {
                 JSONArray t = new JSONArray();
-                for (int i = 1; i < out.length(); i++) t.put(out.getDouble(i));
+                for (int i = 1; i < out.length(); i++) t.put(out.getJSONObject(i));
                 out = t;
             }
-            sp.edit().putString("hist|" + kw, out.toString()).apply();
+            sp.edit().putString("hist2|" + kw, out.toString()).apply();
         } catch (Exception ignore) { }
+    }
+
+    /** 读取历史：返回 [时间戳, 价格] 数组，可按天数过滤 */
+    public java.util.List<long[]> history(String kw, long sinceMs) {
+        java.util.List<long[]> out = new java.util.ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp.getString("hist2|" + kw, "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                long t = o.optLong("t");
+                int p = o.optInt("p");
+                if (p <= 0) continue;
+                if (sinceMs > 0 && t < sinceMs) continue;
+                out.add(new long[]{t, p});
+            }
+        } catch (Exception ignore) { }
+        return out;
     }
 
     // ── 设置 ────────────────────────────────────

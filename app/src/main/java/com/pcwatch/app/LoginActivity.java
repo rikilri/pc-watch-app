@@ -72,19 +72,6 @@ public class LoginActivity extends Activity {
         root.addView(slogan, slp);
 
         // 三平台
-        Button editNum = new Button(this);
-        editNum.setAllCaps(false);
-        editNum.setText("修改号码");
-        editNum.setTextSize(12f);
-        editNum.setTextColor(BLUE);
-        editNum.setBackgroundColor(Color.TRANSPARENT);
-        editNum.setOnClickListener(v -> editPhone());
-        LinearLayout.LayoutParams enlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-        enlp.gravity = Gravity.CENTER_HORIZONTAL;
-        enlp.topMargin = dp(4);
-        root.addView(editNum, enlp);
-
         rowsBox = new LinearLayout(this);
         rowsBox.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cb = new GradientDrawable();
@@ -255,6 +242,33 @@ public class LoginActivity extends Activity {
                 .show();
     }
 
+    /** 拼多多把登录态放在 localStorage，cookie 查不到，用探针确认 */
+    private void probePdd(final Runnable after) {
+        try {
+            final android.webkit.WebView probe = new android.webkit.WebView(this);
+            android.webkit.WebSettings ws = probe.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setDatabaseEnabled(true);
+            probe.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override public void onPageFinished(android.webkit.WebView v, String u) {
+                    String js = "(function(){var s='';try{s+=document.cookie;}catch(e){}"
+                            + "try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);s+='|'+k+'='+localStorage.getItem(k);}}catch(e){}"
+                            + "return s.indexOf('PDDAccessToken')>=0||s.indexOf('pdd_user_id')>=0||s.indexOf('user_id')>=0?'1':'0';})()";
+                    v.evaluateJavascript(js, value -> {
+                        boolean ok = value != null && value.contains("1");
+                        if (ok) Auth.markLogin(LoginActivity.this, "pdd");
+                        try { v.destroy(); } catch (Throwable ignore) { }
+                        if (after != null) after.run();
+                    });
+                }
+            });
+            probe.loadUrl("https://mobile.yangkeduo.com/");
+        } catch (Throwable t) {
+            if (after != null) after.run();
+        }
+    }
+
     private void renderRows() {
         rowsBox.removeAllViews();
         for (int i = 0; i < Auth.PLATFORMS.length; i++) {
@@ -365,6 +379,7 @@ public class LoginActivity extends Activity {
             CookieManager.getInstance().flush();
             Auth.markLogin(this, key);      // 先乐观置绿，cookie 检查随后校正
             renderRows();
+            if ("pdd".equals(key)) probePdd(this::renderRows);
             for (long delay : new long[]{600, 1500, 3000}) {
                 phoneLabel.postDelayed(() -> {
                     CookieManager.getInstance().flush();
