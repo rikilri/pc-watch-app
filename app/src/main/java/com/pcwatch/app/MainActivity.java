@@ -38,21 +38,30 @@ public class MainActivity extends Activity {
         root.setPadding(dp(18), dp(14), dp(18), dp(24));
         scroll.addView(root);
 
-        // 顶部：插件内容
-        LinearLayout tag = new LinearLayout(this);
-        tag.setOrientation(LinearLayout.HORIZONTAL);
-        tag.setGravity(Gravity.CENTER_VERTICAL);
-        TextView icon = new TextView(this);
-        icon.setText("◈");
-        icon.setTextColor(SUB);
-        icon.setTextSize(13f);
-        tag.addView(icon);
-        TextView tagText = new TextView(this);
-        tagText.setText("  插件内容");
-        tagText.setTextColor(SUB);
-        tagText.setTextSize(12.5f);
-        tag.addView(tagText);
-        root.addView(tag);
+        // 顶部品牌行（插件已下线，不再显示「插件内容」）
+        LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LogoView mark = new LogoView(this);
+        mark.setProgress(1f);
+        mark.setShowBackground(false);
+        brandRow.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        TextView brand = new TextView(this);
+        brand.setText("  好物盯盘");
+        brand.setTextSize(15f);
+        brand.setTextColor(INK);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brandRow.addView(brand);
+        brandRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView ver = new TextView(this);
+        ver.setText("v" + versionName());
+        ver.setTextSize(11f);
+        ver.setTextColor(Color.parseColor("#B4B9C8"));
+        brandRow.addView(ver);
+        root.addView(brandRow);
 
         // 品类胶囊
         HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -497,4 +506,9 @@ public class MainActivity extends Activity {
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Throwable t) { return "?"; }
+    }
 }
