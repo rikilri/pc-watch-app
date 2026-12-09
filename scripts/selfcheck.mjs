@@ -58,6 +58,10 @@ for (const sc of contract.screens || []) {
     if (!hay.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
   }
 }
+if (!loginSrc.includes('phoneLabel = new TextView(this)')) {
+  errors.push('LoginActivity: phoneLabel 未创建就被使用（会 NPE 闪退）')
+}
+
 if (!logosSrc.includes('mark_haowu')) errors.push('LogoView 未接入「好物」标识（mark_haowu）')
 const splashView = rf('app/src/main/java/com/pcwatch/app/SplashView.java', 'utf8')
 for (const s2 of ['盯好物', '买好价', '上好物盯盘', '好物盯盘']) {

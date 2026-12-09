@@ -97,6 +97,17 @@ public class LoginActivity extends Activity {
         rlp.topMargin = dp(24);
         root.addView(rowsBox, rlp);
 
+        // 号码状态行（可点修改）
+        phoneLabel = new TextView(this);
+        phoneLabel.setTextSize(11f);
+        phoneLabel.setTextColor(SUB);
+        phoneLabel.setGravity(Gravity.CENTER);
+        phoneLabel.setPadding(0, dp(10), 0, 0);
+        phoneLabel.setOnClickListener(v -> editPhone());
+        root.addView(phoneLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        refreshPhoneLabel();
+
         // 自动发码开关（默认关：由你自己点发送验证码）
         android.widget.CheckBox autoCb = new android.widget.CheckBox(this);
         autoCb.setText("自动点击「发送验证码」（实验功能）");
@@ -149,11 +160,24 @@ public class LoginActivity extends Activity {
         setContentView(scroll);
         renderRows();
         requestPhonePermission();
-        String cand = Auth.simCandidate(this);
+        final String cand = Auth.simCandidate(this);
         if (Auth.ownNumber(this) == null) {
-            phoneLabel.postDelayed(this::askPhoneSilently, 900);
+            new android.os.Handler(getMainLooper()).postDelayed(this::askPhoneSilently, 900);
         } else if (cand != null) {
-            phoneLabel.postDelayed(() -> confirmSim(cand), 700);
+            new android.os.Handler(getMainLooper()).postDelayed(() -> confirmSim(cand), 700);
+        }
+    }
+
+    /** 统一刷新号码文案（带来源） */
+    private void refreshPhoneLabel() {
+        if (phoneLabel == null) return;
+        String n = Auth.ownNumber(this);
+        if (n == null) {
+            phoneLabel.setText("未读到本机号码 · 点此录入");
+        } else {
+            String src = Auth.getPhone(this) != null ? "已保存" : "SIM 卡";
+            phoneLabel.setText("本机号码 " + n.substring(0, 3) + "****" + n.substring(7)
+                    + "（" + src + " · 点此修改）");
         }
     }
 
@@ -173,14 +197,19 @@ public class LoginActivity extends Activity {
                     String n = Auth.clean(et.getText().toString());
                     if (n == null) { toast("格式不对（11 位，1 开头）"); return; }
                     Auth.setPhone(this, n);
+                    String check = Auth.getPhone(this);
+                    if (check == null || !check.equals(n)) {
+                        toast("保存失败，请重试");
+                        return;
+                    }
                     number = n;
-                    phoneLabel.setText("本机号码 " + n.substring(0, 3) + "****" + n.substring(7) + "（手动·点此修改）");
+                    refreshPhoneLabel();
                     toast("已保存 " + n);
                 })
                 .setNeutralButton("清除", (d, w) -> {
                     Auth.clearPhone(this);
                     number = Auth.ownNumber(this);
-                    phoneLabel.setText("未读到本机号码 · 点此录入");
+                    refreshPhoneLabel();
                 })
                 .setNegativeButton("取消", null)
                 .show();
@@ -198,8 +227,7 @@ public class LoginActivity extends Activity {
                 .setPositiveButton("改用 " + simNumber, (d, w) -> {
                     Auth.setPhone(this, simNumber);
                     number = simNumber;
-                    phoneLabel.setText("本机号码 " + simNumber.substring(0, 3) + "****"
-                            + simNumber.substring(7) + "（SIM·点此修改）");
+                    refreshPhoneLabel();
                 })
                 .setNegativeButton("保持原号码", null)
                 .show();
@@ -220,7 +248,7 @@ public class LoginActivity extends Activity {
                     if (n == null) { toast("号码格式不对（11 位，1 开头）"); return; }
                     Auth.setPhone(this, n);
                     number = n;
-                    phoneLabel.setText("本机号码 " + Auth.mask(n));
+                    refreshPhoneLabel();
                     toast("已保存，之后点各平台的「自动登录」即可");
                 })
                 .setNegativeButton("取消", null)
@@ -319,9 +347,7 @@ public class LoginActivity extends Activity {
                     if (v == null) { toast("格式不对（11 位，1 开头）"); return; }
                     Auth.setPhone(this, v);
                     number = v;
-                    if (phoneLabel != null) {
-                        phoneLabel.setText("本机号码 " + v.substring(0, 3) + "****" + v.substring(7) + "（点此修改）");
-                    }
+                    refreshPhoneLabel();
                     openLogin(key, name, true);
                 })
                 .setNegativeButton("取消", null)
