@@ -7,6 +7,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
+import android.view.View;
 
 /** 迷你走势：折线 + 渐变面积 + 末端圆点。没有数据时画一条平直的参考线。 */
 public class SparkView extends View {

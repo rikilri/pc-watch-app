@@ -59,6 +59,17 @@ if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity'))
 }
 if (!manifest.includes('@mipmap/ic_launcher')) errors.push('Manifest 未设置应用图标')
 
+// ── 1c. 自定义 View 必须继承自 View 且已 import ────
+import { readdirSync } from 'node:fs'
+const javaDir = 'app/src/main/java/com/pcwatch/app'
+for (const f of readdirSync(javaDir)) {
+  if (!f.endsWith('.java')) continue
+  const src = rf(`${javaDir}/${f}`, 'utf8')
+  if (/extends View\b/.test(src) && !src.includes('import android.view.View;')) {
+    errors.push(`${f}: 继承 View 但缺少 import android.view.View;`)
+  }
+}
+
 // ── 2. 型号校验器（核心防错） ────────────────
 function acceptJd(keyword, title, price) {
   // 与 Matcher.java 同规则的最小 JS 复刻，用于离线回归
