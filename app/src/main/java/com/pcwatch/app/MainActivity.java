@@ -537,7 +537,9 @@ public class MainActivity extends Activity {
             p.setText("未抓取");
             p.setTextColor(MUTED);
         } else if (o.optBoolean("buyable")) {
-            p.setText("¥" + o.optInt("price"));
+            String shop = o.optString("shop", "");
+            if (!shop.isEmpty() && shop.length() > 18) shop = shop.substring(0, 18) + "…";
+            p.setText("¥" + o.optInt("price") + (shop.isEmpty() ? "" : "\n" + shop));
             p.setTextColor(o.optInt("price") == low ? MINT : TEXT);
             p.setTypeface(Typeface.DEFAULT_BOLD);
         } else {

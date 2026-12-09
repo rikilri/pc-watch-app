@@ -143,7 +143,10 @@ for (const token of ['CONFUSABLE', 'RANGE', 'EXCLUDE', 'pickLowest']) {
 }
 
 // ── 3b. Matcher.java 是否真的覆盖这些规则 ────
-for (const token of ['EXCLUDE', 'CONFUSABLE', 'RANGE', 'pickLowest']) {
+if (!matcherSrc.includes('pickLowest(String keyword, List<JSONObject> candidates, String platform)')) {
+  errors.push('Matcher.pickLowest 未接收 platform（渠道可信度过滤会失效）')
+}
+for (const token of ['EXCLUDE', 'CONFUSABLE', 'RANGE', 'pickLowest', 'TRUST']) {
   if (!matcherSrc.includes(token)) errors.push(`Matcher.java 缺少关键规则：${token}`)
 }
 

@@ -41,6 +41,24 @@ public class Matcher {
             {"990 pro", "400", "2500"}
     };
 
+    /** 各平台"可信渠道"特征（命中即算可信店铺） */
+    private static final String[][] TRUST = {
+            // 京东：自营 / 京东 / 官方旗舰店
+            {"自营", "京东自营", "官方旗舰店", "旗舰店"},
+            // 淘宝/天猫：官方旗舰店 / 天猫
+            {"旗舰店", "天猫", "官方"},
+            // 拼多多：百亿补贴 / 官方旗舰店
+            {"百亿补贴", "官方旗舰店", "旗舰店"}
+    };
+
+    /** 平台内是否为可信渠道 */
+    public static boolean trust(String platform, String blob) {
+        if (blob == null || blob.isEmpty()) return false;
+        int idx = "jd".equals(platform) ? 0 : "taobao".equals(platform) ? 1 : 2;
+        for (String k : TRUST[idx]) if (blob.contains(k)) return true;
+        return false;
+    }
+
     public static boolean accept(String keyword, String title, int price) {
         if (title == null || title.trim().isEmpty()) return false;
         final String k = keyword.toLowerCase();
@@ -89,21 +107,26 @@ public class Matcher {
         return sb.length() >= 4 ? sb.toString() : null;
     }
 
-    /** 从候选里挑出合格的最低报价 */
-    public static JSONObject pickLowest(String keyword, List<JSONObject> candidates) {
+    /** 从候选里挑出「型号匹配 + 可信渠道」的最低报价 */
+    public static JSONObject pickLowest(String keyword, List<JSONObject> candidates, String platform) {
         JSONObject best = null;
         int bestPrice = Integer.MAX_VALUE;
-        int accepted = 0;
+        int modelOk = 0, trustOk = 0;
         for (JSONObject c : candidates) {
             int price = c.optInt("price");
             if (price <= 0) continue;
-            if (!accept(keyword, c.optString("title"), price)) continue;
-            accepted++;
+            String title = c.optString("title");
+            String blob = c.optString("blob");     // 含店铺名/标签的上下文
+            if (!accept(keyword, title, price)) continue;
+            modelOk++;
+            if (!trust(platform, blob)) continue;
+            trustOk++;
             if (price < bestPrice) { bestPrice = price; best = c; }
         }
         if (best != null) {
             try {
-                best.put("accepted", accepted);
+                best.put("modelOk", modelOk);
+                best.put("trustOk", trustOk);
                 best.put("total", candidates.size());
             } catch (Exception ignore) { }
         }

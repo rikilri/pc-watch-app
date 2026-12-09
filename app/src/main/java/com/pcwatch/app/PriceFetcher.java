@@ -21,20 +21,23 @@ public class PriceFetcher {
 
     public interface Callback { void onDone(JSONArray platforms); }
 
-    /** 搜索页：抓「标题 + 价格」候选条目，交给 Matcher 按型号校验后取最低 */
+    /** 搜索页：抓「标题 + 价格 + 店铺/标签上下文」候选，供型号与渠道双重过滤 */
     private static final String JS =
             "(function(){"
             + "var out=[];var seen={};"
-            + "var nodes=document.querySelectorAll('a,li,div');"
-            + "for(var i=0;i<nodes.length&&out.length<80;i++){"
-            + "  var el=nodes[i];var tx=(el.innerText||'').replace(/\\s+/g,' ').trim();"
-            + "  if(tx.length<6||tx.length>180)continue;"
+            + "function vis(e){var r=e.getBoundingClientRect();return r.width>4&&r.height>4;}"
+            + "var nodes=document.querySelectorAll('li,div,article,a,section');"
+            + "for(var i=0;i<nodes.length&&out.length<120;i++){"
+            + "  var el=nodes[i];if(!vis(el))continue;"
+            + "  var tx=(el.innerText||'').replace(/\\s+/g,' ').trim();"
+            + "  if(tx.length<8||tx.length>260)continue;"
             + "  var m=tx.match(/[¥￥]\\s*([\\d,]{3,9}(?:\\.\\d{1,2})?)/);"
             + "  if(!m)continue;"
             + "  var p=Number(m[1].replace(/,/g,''));"
-            + "  if(!(p>=50&&p<=200000))continue;"
-            + "  var key=tx.slice(0,40);if(seen[key])continue;seen[key]=1;"
-            + "  out.push({title:tx,price:p});"
+            + "  if(!(p>=30&&p<=200000))continue;"
+            + "  var key=tx.slice(0,50);if(seen[key])continue;seen[key]=1;"
+            + "  var title=tx.split(/[¥￥]/)[0].slice(0,90);"
+            + "  out.push({title:title,blob:tx.slice(0,240),price:p});"
             + "}"
             + "var t=(document.body&&document.body.innerText)||'';"
             + "var masked=/登录查看价格|请先登录|登录看更多/.test(t);"
@@ -141,13 +144,16 @@ public class PriceFetcher {
                     JSONObject it = items.optJSONObject(i);
                     if (it != null) cands.add(it);
                 }
-                JSONObject best = Matcher.pickLowest(keyword, cands);
+                JSONObject best = Matcher.pickLowest(keyword, cands, platform);
                 if (best == null) {
                     o.put("price", JSONObject.NULL); o.put("buyable", false);
-                    o.put("reason", "没有匹配到该型号（已过滤 " + cands.size() + " 条不相关结果）");
+                    o.put("reason", "无「自营/旗舰店/百亿补贴」的匹配商品（共 " + cands.size() + " 条候选）");
                 } else {
                     o.put("price", best.optInt("price")); o.put("buyable", true);
-                    o.put("reason", "匹配 " + best.optInt("accepted") + "/" + best.optInt("total") + " 条 · " + shortTitle(best.optString("title")));
+                    String shop = best.optString("blob");
+                    o.put("reason", "可信 " + best.optInt("trustOk") + " 条（型号命中 " + best.optInt("modelOk")
+                            + " / 共 " + best.optInt("total") + "）");
+                    o.put("shop", shop.length() > 40 ? shop.substring(0, 40) : shop);
                     o.put("title", best.optString("title"));
                 }
             }
