@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">配件盯盘</string>
+    <string name="app_name">好物盯盘</string>
+    <string name="app_tagline">三大平台 · 每小时自动盯价</string>
 </resources>

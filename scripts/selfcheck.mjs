@@ -42,6 +42,23 @@ if (!mainSrc.includes('选择商品') && !mainSrc.includes('添加商品')) {
   errors.push('UI 契约：缺少商品选择器入口')
 }
 
+// ── 1b. 页面契约：启动页 / 登录页 / 主页 ──────
+import { readFileSync as rf } from 'node:fs'
+const splashSrc = rf('app/src/main/java/com/pcwatch/app/SplashActivity.java', 'utf8')
+const loginSrc = rf('app/src/main/java/com/pcwatch/app/LoginActivity.java', 'utf8')
+const logosSrc = rf('app/src/main/java/com/pcwatch/app/LogoView.java', 'utf8')
+for (const sc of contract.screens || []) {
+  const src = sc.id === 'splash' ? splashSrc : sc.id === 'login' ? loginSrc : mainSrc
+  for (const str of sc.requiredStrings || []) {
+    if (!src.includes(str)) errors.push(`页面契约：${sc.name} 缺内容「${str}」`)
+  }
+}
+if (!logosSrc.includes('hexagon') && !logosSrc.includes('vertex')) errors.push('LogoView 缺少几何绘制')
+if (!manifest.includes('SplashActivity') || !manifest.includes('LoginActivity')) {
+  errors.push('Manifest 未注册启动页/登录页')
+}
+if (!manifest.includes('@mipmap/ic_launcher')) errors.push('Manifest 未设置应用图标')
+
 // ── 2. 型号校验器（核心防错） ────────────────
 function acceptJd(keyword, title, price) {
   // 与 Matcher.java 同规则的最小 JS 复刻，用于离线回归

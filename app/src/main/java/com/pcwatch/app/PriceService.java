@@ -126,7 +126,7 @@ public class PriceService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        return b.setContentTitle("配件盯盘").setContentText(text)
+        return b.setContentTitle("好物盯盘").setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_notify_more)
                 .setContentIntent(pi).setOngoing(!alert).build();
     }

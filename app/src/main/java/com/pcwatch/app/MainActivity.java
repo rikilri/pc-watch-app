@@ -62,7 +62,17 @@ public class MainActivity extends Activity {
         root.setPadding(24, 24, 24, 24);
         scroll.addView(root);
 
-        // 顶部：标题 + 商品胶囊
+        // 顶部：品牌标题 + 商品胶囊
+        TextView brand = new TextView(this);
+        brand.setText("好物盯盘");
+        brand.setTextSize(24f);
+        brand.setTextColor(Color.parseColor("#0F766E"));
+        brand.setTypeface(brand.getTypeface(), android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.bottomMargin = 8;
+        root.addView(brand, blp);
+
         head = new TextView(this);
         head.setTextSize(22f);
         root.addView(head);
