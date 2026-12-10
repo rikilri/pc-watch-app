@@ -1,0 +1,13 @@
+{
+  "note": "App 图标已锁定（绿色圆润版「好物」）。除用户明确要求改图标外，任何改动都必须先说明并同步更新本文件。",
+  "master": "docs/icon-master.png",
+  "files": {
+    "app/src/main/res/mipmap-mdpi/ic_launcher.png": "e78589e0b976ed4060b65672097c8c10c1e408d05bece504109209d97a07707c",
+    "app/src/main/res/mipmap-hdpi/ic_launcher.png": "7ddddadcd47d8e47d4767a43936e4aeb757ead1aaf6efe59489050f56258d475",
+    "app/src/main/res/mipmap-xhdpi/ic_launcher.png": "4d661d2fe203faccdc7b6cdf84e6caf42b9740a1bda2757e0439071fca01ccf2",
+    "app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "16972b47a71e6751ff48f30d06d9b5a10b70d658e0b7cd663937757ca564503a",
+    "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "0202d5887637213765de6566851eb77d38fee1c1a4675d62a1c48c296069f3b0",
+    "app/src/main/res/drawable-nodpi/mark_haowu.png": "a6be6dd212bf71751f23e2d9cd7caff8d4f4fb617b03ee23a2359cf908989e25",
+    "docs/icon-master.png": "9823b4be88be6865f10ba4ac850161ee6f19da8621dc8e38391ef3320e6fd264"
+  }
+}

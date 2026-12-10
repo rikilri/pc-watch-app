@@ -66,6 +66,20 @@ if (!main) {
   notes.push('功能页 = 比价引擎（假数据，未接真实数据源）');
 }
 
+// ── 3.5) 图标锁定：除明确要求外不得改动 ──
+try {
+  const iconLock = JSON.parse(readFileSync('lock/icon.json', 'utf8'));
+  for (const [file, hash] of Object.entries(iconLock.files || {})) {
+    if (!existsSync(file)) { errors.push(`锁定的图标文件缺失：${file}`); continue; }
+    const now = crypto.createHash('sha256').update(readFileSync(file)).digest('hex');
+    if (now !== hash) {
+      errors.push(`App 图标已锁定，但被改动：${file}\n    → 除用户明确要求改图标外，不要改。确需改时同步更新 lock/icon.json 并说明原因`);
+    }
+  }
+} catch (e) {
+  errors.push('无法读取 lock/icon.json：' + e.message);
+}
+
 // ── 4) 引擎类存在性 ──
 const eng = SRC + 'engine/';
 for (const cls of ['Product', 'SpecQuery', 'Brands', 'SpecEngine', 'CompareEngine', 'DemoData', 'Category', 'Dimension', 'Term', 'Categories', 'MatchResult']) {
@@ -88,7 +102,8 @@ if (manifest.includes('.PriceService') || manifest.includes('.BootReceiver')) {
 // ── 输出 ──
 for (const n of notes) console.log('  · ' + n);
 if (errors.length === 0) {
-  console.log(`自检通过：登录层 ${Object.keys(JSON.parse(readFileSync(LOCK, 'utf8')).files).length} 个文件受保护 · 功能页空壳 · 清单完整`);
+  const iconCount = Object.keys(JSON.parse(readFileSync('lock/icon.json','utf8')).files).length;
+  console.log(`自检通过：登录层 ${Object.keys(JSON.parse(readFileSync(LOCK, 'utf8')).files).length} 个文件受保护 · 图标 ${iconCount} 个文件已锁定 · 清单完整`);
   process.exit(0);
 }
 console.error(`自检失败（${errors.length} 项）：`);
