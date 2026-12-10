@@ -122,9 +122,13 @@ public class JdUnion {
                     String innerMsg = inner.optString("message", inner.optString("msg", ""));
                     if (innerCode != 0 && innerCode != 200) {
                         // 业务失败：如 431 未实名
-                        err = innerCode == 431
-                                ? "京东联盟账号未完成实名认证，请到 union.jd.com/user 或 京粉APP→我→账户信息 完成实名"
-                                : "京东返回 code=" + innerCode + (innerMsg.isEmpty() ? "" : "：" + innerMsg);
+                        if (innerCode == 431) {
+                            err = "京东联盟账号未实名，请到 union.jd.com/user 完成实名";
+                        } else if (innerCode == 403) {
+                            err = "接口权限未开通（你的联盟账号可能还在审核中，通过后自动可用）";
+                        } else {
+                            err = "京东返回 code=" + innerCode + (innerMsg.isEmpty() ? "" : "：" + innerMsg);
+                        }
                     } else {
                         JSONArray data = inner.optJSONArray("data");
                         if (data == null) data = findArray(inner, "data", 0);
