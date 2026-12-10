@@ -136,7 +136,7 @@ public class WebScraper {
             finish.run();
             cb.onResult(new ArrayList<SearchResult>(), "加载超时");
         };
-        ui.postDelayed(timeout, 25000);
+        ui.postDelayed(timeout, 12000);
 
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {

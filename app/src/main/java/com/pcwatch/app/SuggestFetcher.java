@@ -34,8 +34,24 @@ public class SuggestFetcher {
                 JSONObject o = new JSONObject(body);
                 JSONArray arr = o.optJSONArray("result");
                 for (int i = 0; arr != null && i < arr.length() && i < 10; i++) {
-                    String s = arr.optString(i);
-                    if (s != null && !s.isEmpty()) out.add(s);
+                    // 淘宝返回 [["关键词","权重"], ...]，每个元素是二维数组
+                    JSONArray pair = arr.optJSONArray(i);
+                    String s;
+                    if (pair != null) {
+                        s = pair.optString(0);
+                        // 有些返回 ["词","词","词"] 或嵌套，兜底取第一个非空文字
+                        if (s == null || s.isEmpty()) {
+                            for (int j = 0; j < pair.length(); j++) {
+                                String t = pair.optString(j);
+                                if (t != null && !t.isEmpty() && !t.matches("\\d+")) { s = t; break; }
+                            }
+                        }
+                    } else {
+                        s = arr.optString(i);
+                    }
+                    if (s != null && !s.isEmpty() && !s.startsWith("[") && !s.startsWith("{")) {
+                        if (!out.contains(s)) out.add(s);
+                    }
                 }
                 c.disconnect();
             } catch (Exception ignore) { }

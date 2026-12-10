@@ -142,7 +142,10 @@ public class SearchActivity extends Activity {
 
         input.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            public void onTextChanged(CharSequence s, int a, int b, int c) { doSearch(); refreshSuggest(); }
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                // 只取联想词，不触发搜索（每敲一个字就搜会同时起 3 个 WebView，必卡）
+                refreshSuggest();
+            }
             public void afterTextChanged(android.text.Editable e) { }
         });
 
@@ -169,7 +172,11 @@ public class SearchActivity extends Activity {
                 g.setColor(MINT);
                 g.setCornerRadius(dp(12));
                 chip.setBackground(g);
-                chip.setOnClickListener(v -> { input.setText(s); input.setSelection(s.length()); });
+                chip.setOnClickListener(v -> {
+                    input.setText(s);
+                    input.setSelection(s.length());
+                    doSearch();
+                });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(8);
@@ -181,6 +188,16 @@ public class SearchActivity extends Activity {
 
     /** 抓取宿主：1×1 透明容器，承载隐藏 WebView（必须 attach 才会渲染 JS） */
     private LinearLayout scrapeHost;
+
+    /** 兼容 minSdk 24：String.join 是 API 26 */
+    private static String joinNotes(java.util.List<String> notes) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < notes.size(); i++) {
+            if (i > 0) b.append(" · ");
+            b.append(notes.get(i));
+        }
+        return b.toString();
+    }
 
     private void doSearch() {
         resultBox.removeAllViews();
@@ -208,10 +225,10 @@ public class SearchActivity extends Activity {
             });
             StringBuilder head = new StringBuilder();
             head.append("找到 ").append(merged.size()).append(" 条 · ").append(kw);
-            if (!notes.isEmpty()) head.append("\n").append(String.join(" · ", notes));
+            if (!notes.isEmpty()) head.append("\n").append(joinNotes(notes));
             countText.setText(head.toString());
             if (merged.isEmpty()) {
-                countText.setText("没搜到 · " + kw + "\n" + String.join(" · ", notes));
+                countText.setText("没搜到 · " + kw + (notes.isEmpty() ? "" : "\n" + joinNotes(notes)));
             }
             renderList(merged, kw, false);
         };
