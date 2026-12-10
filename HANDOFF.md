@@ -78,6 +78,19 @@ GitHub 仓库 → Settings → Secrets and variables → Actions，需要这些 
 - 内层 `code`：`200` 成功 / `431` 未实名 / `403` 无接口权限
 - 成功时内层结构：`{"code":200,"data":[{skuId, skuName, priceInfo:{price,lowestPrice}, shopInfo:{shopName}, materialUrl, goodsSales}]}`
 
+### 京东 403 的根因（2026-12-10 查明）
+
+**联盟会员审核通过 ≠ API 可用。** 必须单独申请「开放平台 API 权限」：
+
+```
+https://union.jd.com/openplatform/groupApply
+表单：联盟ID / 企业名称(填"个人") / 推广模式(选"导购") / 用户体量简介(≤50字)
+     / 预估接入时间 / 预估次月订单量 / 补充描述(≤50字) / 流量证明(≥1张图) / 联系人手机号
+流程：填写申请表 → 待审批 → 待开通
+```
+
+详见 `docs/JD-API-APPLY.md`。审批期间 API 仍返回 403，属正常。
+
 ### 拼多多已实测确认的完整链路（2026-12-10）
 
 按顺序踩过的 5 个坑，全部已解决：
