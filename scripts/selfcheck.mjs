@@ -52,7 +52,9 @@ const main = read(SRC + 'MainActivity.java');
 if (!main) {
   errors.push('MainActivity.java 缺失');
 } else {
-  const required = ['比价引擎', '全网最低', '去购买', '品类', '不限'];
+  const required = ['大盘形势', '今日最低价', '较上次', '昨日均价', '本周低点', '区间振幅',
+                    '历史底价', '底价差价', '价格曲线', '年度', '月度', '周度',
+                    '下个周期形势', '最低价商品', '容量 / 尺寸', '直达商品页', '复制链接', '刷新'];
   for (const r of required) {
     if (!main.includes(r)) errors.push(`功能页缺少「${r}」`);
   }
@@ -69,9 +71,10 @@ const eng = SRC + 'engine/';
 for (const cls of ['Product', 'SpecQuery', 'Brands', 'SpecEngine', 'CompareEngine', 'DemoData', 'Category', 'Dimension', 'Term', 'Categories', 'MatchResult']) {
   if (!existsSync(eng + cls + '.java')) errors.push(`引擎类缺失：${cls}.java`);
 }
-if (!read(SRC + 'MainActivity.java').includes('CompareEngine.rank')) {
-  errors.push('MainActivity 未调用 CompareEngine.rank（比价引擎未接入界面）');
+if (!read(SRC + 'MainActivity.java').includes('JdUnion.search')) {
+  errors.push('MainActivity 未调用 JdUnion.search（实时数据未接入）');
 }
+if (!existsSync(SRC + 'PriceHistory.java')) errors.push('缺少 PriceHistory.java（价格历史）');
 
 // ── 5) 清单完整性 ──
 const manifest = read('app/src/main/AndroidManifest.xml');
