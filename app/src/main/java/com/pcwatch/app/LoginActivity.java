@@ -368,27 +368,12 @@ public class LoginActivity extends Activity {
                 .show();
     }
 
+    /** 一键登录：跳到独立的平台登录页（登录前置页 → 登录页 → 功能页） */
     private void openLogin(String key, String name, boolean auto) {
-        String url;
-        switch (key) {
-            case "jd": url = "https://plogin.m.jd.com/login/login"; break;
-            case "taobao": url = "https://login.taobao.com/member/login.jhtml"; break;
-            default: url = "https://mobile.yangkeduo.com/login.html"; break;
-        }
-        LoginDialog d = new LoginDialog(this, name, url, auto, autoSendOn(), () -> {
-            CookieManager.getInstance().flush();
-            Auth.markLogin(this, key);      // 先乐观置绿，cookie 检查随后校正
-            renderRows();
-            if ("pdd".equals(key)) probePdd(this::renderRows);
-            for (long delay : new long[]{600, 1500, 3000}) {
-                phoneLabel.postDelayed(() -> {
-                    CookieManager.getInstance().flush();
-                    renderRows();
-                }, delay);
-            }
-        });
-        current = d;
-        d.show();
+        Intent i = new Intent(this, PlatformLoginActivity.class);
+        i.putExtra("platform", key);
+        startActivity(i);
+        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
     }
 
     private void goMain() {

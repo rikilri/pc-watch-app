@@ -1,9 +1,9 @@
 {
-  "note": "\u767b\u5f55\u524d\u7f6e\u5c42\u53d7\u4fdd\u62a4\uff1a\u4fee\u6539\u8fd9\u4e9b\u6587\u4ef6\u5fc5\u987b\u540c\u6b65\u66f4\u65b0\u672c\u6587\u4ef6\u5e76\u8bf4\u660e\u539f\u56e0",
+  "note": "登录前置层受保护：修改这些文件必须同步更新本文件并说明原因",
   "files": {
     "app/src/main/java/com/pcwatch/app/SplashActivity.java": "eeeeda7a561d5fbc73fbcbe0f07c8bd5841144fbb7499c7a4039b69d8e54cda0",
     "app/src/main/java/com/pcwatch/app/SplashView.java": "ff27ad98d741ba4c52031195370420ff22d89e2685bb59b6bb33b29844ccc9f3",
-    "app/src/main/java/com/pcwatch/app/LoginActivity.java": "d69d14587002d4ddc73d5ecdcedb4bcba70f346d8f96361e1689b56b83d30b02",
+    "app/src/main/java/com/pcwatch/app/LoginActivity.java": "b753e58be236c86a00ffbd3d44ca7ea9efb889e7fbec7118b224bcd0074ce3d1",
     "app/src/main/java/com/pcwatch/app/LoginDialog.java": "f2ac7396da62b7bb48484ecae7eb824d842c0903a03f5de94c4f06510ac2f151",
     "app/src/main/java/com/pcwatch/app/LogoView.java": "a688ba91730b9ec3e8a755aebfab7de9257269ace70d3447a8495bd8487f6bf1"
   }

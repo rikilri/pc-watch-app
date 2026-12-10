@@ -74,20 +74,53 @@ public class MainActivity extends Activity {
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         brandRow.addView(brand);
         brandRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView searchTop = new TextView(this);
-        searchTop.setText("检索");
-        searchTop.setTextSize(13f);
-        searchTop.setTextColor(TEAL);
-        searchTop.setTypeface(Typeface.DEFAULT_BOLD);
-        searchTop.setPadding(dp(8), dp(6), dp(8), dp(6));
-        searchTop.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class)));
-        brandRow.addView(searchTop);
         TextView ver = new TextView(this);
         ver.setText("v" + versionName());
         ver.setTextSize(11f);
         ver.setTextColor(Color.parseColor("#B4B9C8"));
         brandRow.addView(ver);
         root.addView(brandRow);
+
+        // ── 顶部搜索栏：细长胶囊（高 42dp，全宽，全圆角） ──
+        LinearLayout searchBar = new LinearLayout(this);
+        searchBar.setOrientation(LinearLayout.HORIZONTAL);
+        searchBar.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(Color.parseColor("#F3F5F8"));
+        sbg.setCornerRadius(dp(21));
+        searchBar.setBackground(sbg);
+        searchBar.setPadding(dp(16), 0, dp(14), 0);
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        sblp.topMargin = dp(12);
+        searchBar.setLayoutParams(sblp);
+        searchBar.setClickable(true);
+        searchBar.setOnClickListener(v -> {
+            startActivity(new Intent(this, SearchActivity.class));
+            overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+        });
+
+        android.widget.ImageView mag = new android.widget.ImageView(this);
+        mag.setImageResource(android.R.drawable.ic_menu_search);
+        mag.setColorFilter(Color.parseColor("#9AA3B2"));
+        LinearLayout.LayoutParams mlp2 = new LinearLayout.LayoutParams(dp(16), dp(16));
+        mlp2.rightMargin = dp(9);
+        searchBar.addView(mag, mlp2);
+
+        TextView sHint = new TextView(this);
+        sHint.setText("搜商品型号，如 9800X3D / RTX 4070");
+        sHint.setTextSize(13.5f);
+        sHint.setTextColor(Color.parseColor("#9AA3B2"));
+        sHint.setSingleLine(true);
+        searchBar.addView(sHint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView sGo = new TextView(this);
+        sGo.setText("›");
+        sGo.setTextSize(20f);
+        sGo.setTextColor(Color.parseColor("#B6BDC9"));
+        searchBar.addView(sGo);
+
+        root.addView(searchBar);
 
         // 品类胶囊
         HorizontalScrollView hs = new HorizontalScrollView(this);
