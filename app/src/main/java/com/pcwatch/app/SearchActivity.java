@@ -136,6 +136,10 @@ public class SearchActivity extends Activity {
         scroll.addView(resultBox);
         root.addView(scroll);
 
+        scrapeHost = new LinearLayout(this);
+        scrapeHost.setLayoutParams(new LinearLayout.LayoutParams(1, 1));
+        root.addView(scrapeHost);
+
         input.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) { doSearch(); refreshSuggest(); }
@@ -175,57 +179,87 @@ public class SearchActivity extends Activity {
         });
     }
 
+    /** 抓取宿主：1×1 透明容器，承载隐藏 WebView（必须 attach 才会渲染 JS） */
+    private LinearLayout scrapeHost;
+
     private void doSearch() {
         resultBox.removeAllViews();
         final String kw = input.getText().toString().trim();
         if (kw.isEmpty()) { countText.setText("输入关键词开始检索"); return; }
 
-        // 统计已配置的平台
-        final boolean jd = JdUnion.configured(this);
-        final boolean tb = TaobaoUnion.configured();
-        final boolean pdd = PddUnion.configured();
-        final int total = (jd ? 1 : 0) + (tb ? 1 : 0) + (pdd ? 1 : 0);
+        final boolean jdApi = JdUnion.configured(this);
+        final boolean tbApi = TaobaoUnion.configured();
+        final boolean pddApi = PddUnion.configured();
+        // 三家都用 WebView 抓取兜底（需要登录态）
+        final boolean jdWeb = true, tbWeb = true, pddWeb = true;
+        final int total = 3;
 
-        if (total == 0) {
-            List<SearchResult> list = SearchSource.query(kw);
-            countText.setText("示例数据 " + list.size() + " 条（数据源未配置）");
-            renderList(list, kw, false);
-            return;
-        }
-
-        countText.setText("正在搜索「" + kw + "」…");
+        countText.setText("正在搜索「" + kw + "」（三平台并行）…");
         final List<SearchResult> merged = new ArrayList<>();
-        final StringBuilder errs = new StringBuilder();
+        final List<String> notes = new ArrayList<>();
         final int[] done = {0};
 
         final Runnable finish = () -> {
             if (done[0] < total) return;
-            // 按价格升序（0 价排最后）
             java.util.Collections.sort(merged, (a, b) -> {
                 int pa = a.price <= 0 ? Integer.MAX_VALUE : a.price;
                 int pb = b.price <= 0 ? Integer.MAX_VALUE : b.price;
                 return Integer.compare(pa, pb);
             });
-            String suffix = errs.length() > 0 ? " · " + errs : "";
-            countText.setText("找到 " + merged.size() + " 条 · " + kw + suffix
-                    + (pdd || tb ? "" : " · 仅京东（淘宝/拼多多待接入）"));
+            StringBuilder head = new StringBuilder();
+            head.append("找到 ").append(merged.size()).append(" 条 · ").append(kw);
+            if (!notes.isEmpty()) head.append("\n").append(String.join(" · ", notes));
+            countText.setText(head.toString());
+            if (merged.isEmpty()) {
+                countText.setText("没搜到 · " + kw + "\n" + String.join(" · ", notes));
+            }
             renderList(merged, kw, false);
         };
 
-        if (jd) JdUnion.search(this, kw, (items, err) -> {
-            if (err != null) errs.append("京东:").append(err).append(" ");
-            else merged.addAll(items);
-            done[0]++; finish.run();
-        });
-        if (tb) TaobaoUnion.search(this, kw, (items, err) -> {
-            if (err != null) errs.append("淘宝:").append(err).append(" ");
-            else merged.addAll(items);
-            done[0]++; finish.run();
-        });
-        if (pdd) PddUnion.search(this, kw, (items, err) -> {
-            if (err != null) errs.append("拼多多:").append(err).append(" ");
-            else merged.addAll(items);
-            done[0]++; finish.run();
+        final Runnable one = () -> { done[0]++; finish.run(); };
+
+        // ── 京东：API 优先，失败/未配 → WebView ──
+        if (jdApi) {
+            JdUnion.search(this, kw, (items, err) -> {
+                if (err == null && !items.isEmpty()) { merged.addAll(items); one.run(); }
+                else scrape("jd", "京东", kw, merged, notes, one, err);
+            });
+        } else scrape("jd", "京东", kw, merged, notes, one, null);
+
+        // ── 淘宝：API 优先，失败/未配 → WebView ──
+        if (tbApi) {
+            TaobaoUnion.search(this, kw, (items, err) -> {
+                if (err == null && !items.isEmpty()) { merged.addAll(items); one.run(); }
+                else scrape("taobao", "淘宝", kw, merged, notes, one, err);
+            });
+        } else scrape("taobao", "淘宝", kw, merged, notes, one, null);
+
+        // ── 拼多多：API 优先，失败/未配 → WebView ──
+        if (pddApi) {
+            PddUnion.search(this, kw, (items, err) -> {
+                if (err == null && !items.isEmpty()) { merged.addAll(items); one.run(); }
+                else scrape("pdd", "拼多多", kw, merged, notes, one, err);
+            });
+        } else scrape("pdd", "拼多多", kw, merged, notes, one, null);
+    }
+
+    /** WebView 抓取，结果并入 merged；失败写 notes */
+    private void scrape(String platform, String label, String kw,
+                        List<SearchResult> merged, List<String> notes,
+                        Runnable done, String apiErr) {
+        if (!WebScraper.likelyLoggedIn(platform)) {
+            notes.add(label + "：未登录（先登录）");
+            done.run();
+            return;
+        }
+        WebScraper.search(this, scrapeHost, platform, kw, (items, err) -> {
+            if (err != null || items.isEmpty()) {
+                notes.add(label + "：" + (err == null ? "无结果" : err));
+            } else {
+                merged.addAll(items);
+                notes.add(label + "：抓取 " + items.size() + " 条");
+            }
+            done.run();
         });
     }
 
