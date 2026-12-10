@@ -61,7 +61,7 @@ GitHub 仓库 → Settings → Secrets and variables → Actions，需要这些 
 | 平台 | 状态 | 卡在哪 | 下一步 |
 |---|---|---|---|
 | 京东 | 🟡 账号审核中（1-3 工作日） | union.jd.com 个人推客身份审核中 | 审核通过后 API 自动可用 |
-| 拼多多 | 🟢 推广者已登录 | 缺开放平台应用凭证 | open.pinduoduo.com 创建「多多客」应用，拿 client_id/client_secret |
+| 拼多多 | 🟡 接口已通，搜索返回0条 | 授权备案已完成，但 search 返回空 | 可能是新账号索引延迟，或媒体类型（社交平台）限制 |
 | 淘宝 | 🔴 未做媒体备案 | pub.alimama.com 推广管理 → 媒体备案（手机 PC 页面操作不了） | 电脑上做媒体备案 → 推广位 → 开放平台应用 |
 
 ### 已实测确认的京东返回结构（关键）
@@ -77,6 +77,45 @@ GitHub 仓库 → Settings → Secrets and variables → Actions，需要这些 
 - **真正的业务结果在 `queryResult` 字段里，且是 JSON 字符串**，需要二次 `new JSONObject(...)` 解析
 - 内层 `code`：`200` 成功 / `431` 未实名 / `403` 无接口权限
 - 成功时内层结构：`{"code":200,"data":[{skuId, skuName, priceInfo:{price,lowestPrice}, shopInfo:{shopName}, materialUrl, goodsSales}]}`
+
+### 拼多多已实测确认的完整链路（2026-12-10）
+
+按顺序踩过的 5 个坑，全部已解决：
+
+| # | 错误 | 原因 | 解决 |
+|---|---|---|---|
+| 1 | code 50001「非多多客」 | client_id 未绑定多多进宝账号 | 到 https://jinbao.pinduoduo.com/third-party/rank 输入 client_id 绑定 |
+| 2 | 50001「未传入授权备案参数」 | 没做授权备案 | 见下面「授权备案流程」 |
+| 3 | 50001「pageSize 范围 10-100」 | 参数校验顺序在前 | page_size 传 10~100 |
+| 4 | 21002「p_id 不能为空」 | 接口要 `p_id` 不是 `p_id_list` | 改参数名 |
+| 5 | 10002「缺少 goodsId/goodsSign」 | 生成备案链接必须带一个商品 | 先用 recommend.get 拿 goods_sign |
+
+**授权备案正确流程**（关键，网上教程都不完整）：
+```python
+# 1. 拿一个商品（recommend 不需要备案）
+r = call({"type":"pdd.ddk.goods.recommend.get","channel_type":"0","limit":"3","offset":"0"})
+goods_sign = r["goods_basic_detail_response"]["list"][0]["goods_sign"]
+
+# 2. 生成授权备案链接（注意 p_id 是单个、必须带 goods_sign、channel_type=10）
+r = call({
+    "type":"pdd.ddk.goods.promotion.url.generate",
+    "p_id": PID,                      # 单个 pid，不是 list
+    "goods_sign": goods_sign,         # 必须
+    "custom_parameters": json.dumps({"uid": UNION_ID}),
+    "channel_type": "10",             # 10 = 授权备案
+    "generate_authority_url": "true",
+})
+url = r["goods_promotion_url_generate_response"]["goods_promotion_url_list"][0]["mobile_url"]
+# 3. 手机上打开 url → 唤起拼多多 App → 点「确认授权」
+```
+
+**当前状态**：授权备案已完成（不再报备案错误），`pdd.ddk.goods.recommend.get` 正常返回商品，
+但 `pdd.ddk.goods.search` 返回 0 条（`total_count: 0`），接口本身无报错。
+
+可能原因（待验证）：
+1. 媒体备案类型是「他方平台/社交平台」，可能限制搜索范围
+2. 新账号搜索索引延迟
+3. search 需要「多多客工具权限包」（当前应用是「多多客联盟」类型）
 
 ### 淘宝 / 拼多多 接口要点
 
