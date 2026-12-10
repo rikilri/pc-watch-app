@@ -37,7 +37,7 @@ public class PddUnion {
                 p.put("keyword", keyword);
                 p.put("page", "1");
                 p.put("page_size", "20");
-                p.put("sort_type", "0");
+                p.put("sort_type", "2");  // 价格升序：实测最稳，sort_type=0 对部分关键词返回空
                 String pddSign = JdUnion.md5(BuildConfig.PDD_SECRET
                         + joinSorted(p) + BuildConfig.PDD_SECRET).toUpperCase();
                 p.put("sign", pddSign);
