@@ -21,6 +21,7 @@ import com.pcwatch.app.engine.Brands;
 import com.pcwatch.app.engine.SearchResult;
 import com.pcwatch.app.engine.SearchSource;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -176,25 +177,56 @@ public class SearchActivity extends Activity {
 
     private void doSearch() {
         resultBox.removeAllViews();
-        String kw = input.getText().toString().trim();
+        final String kw = input.getText().toString().trim();
         if (kw.isEmpty()) { countText.setText("输入关键词开始检索"); return; }
 
-        if (JdUnion.configured(this)) {
-            countText.setText("正在从京东联盟搜索「" + kw + "」…");
-            JdUnion.search(this, kw, (items, err) -> {
-                if (err != null) {
-                    countText.setText("搜索失败：" + err);
-                    renderList(SearchSource.query(kw), kw, true);
-                } else {
-                    renderList(items, kw, false);
-                }
-            });
+        // 统计已配置的平台
+        final boolean jd = JdUnion.configured(this);
+        final boolean tb = TaobaoUnion.configured();
+        final boolean pdd = PddUnion.configured();
+        final int total = (jd ? 1 : 0) + (tb ? 1 : 0) + (pdd ? 1 : 0);
+
+        if (total == 0) {
+            List<SearchResult> list = SearchSource.query(kw);
+            countText.setText("示例数据 " + list.size() + " 条（数据源未配置）");
+            renderList(list, kw, false);
             return;
         }
 
-        List<SearchResult> list = SearchSource.query(kw);
-        countText.setText("示例数据 " + list.size() + " 条（数据源未配置）");
-        renderList(list, kw, false);
+        countText.setText("正在搜索「" + kw + "」…");
+        final List<SearchResult> merged = new ArrayList<>();
+        final StringBuilder errs = new StringBuilder();
+        final int[] done = {0};
+
+        final Runnable finish = () -> {
+            if (done[0] < total) return;
+            // 按价格升序（0 价排最后）
+            java.util.Collections.sort(merged, (a, b) -> {
+                int pa = a.price <= 0 ? Integer.MAX_VALUE : a.price;
+                int pb = b.price <= 0 ? Integer.MAX_VALUE : b.price;
+                return Integer.compare(pa, pb);
+            });
+            String suffix = errs.length() > 0 ? " · " + errs : "";
+            countText.setText("找到 " + merged.size() + " 条 · " + kw + suffix
+                    + (pdd || tb ? "" : " · 仅京东（淘宝/拼多多待接入）"));
+            renderList(merged, kw, false);
+        };
+
+        if (jd) JdUnion.search(this, kw, (items, err) -> {
+            if (err != null) errs.append("京东:").append(err).append(" ");
+            else merged.addAll(items);
+            done[0]++; finish.run();
+        });
+        if (tb) TaobaoUnion.search(this, kw, (items, err) -> {
+            if (err != null) errs.append("淘宝:").append(err).append(" ");
+            else merged.addAll(items);
+            done[0]++; finish.run();
+        });
+        if (pdd) PddUnion.search(this, kw, (items, err) -> {
+            if (err != null) errs.append("拼多多:").append(err).append(" ");
+            else merged.addAll(items);
+            done[0]++; finish.run();
+        });
     }
 
     private void renderList(List<SearchResult> list, String kw, boolean showError) {
