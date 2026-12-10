@@ -216,28 +216,46 @@ public class PlatformLoginActivity extends Activity {
         }
     }
 
-    /** 诊断：把页面输入框结构写到剪贴板，便于排查选择器 */
+    /** 诊断：把页面输入框/按钮结构写到剪贴板，便于排查选择器 */
     private void dumpStructure() {
         if (web == null) return;
         String js = "(function(){var o=[];"
             + "document.querySelectorAll('input').forEach(function(e){"
             + "var r=e.getBoundingClientRect();"
-            + "o.push('input['+(e.type||'text')+'|'+(e.name||'')+'|'+(e.id||'')+'|'+(e.placeholder||'')+'|'+(r.width|0)+'x'+(r.height|0)+']');});"
-            + "document.querySelectorAll('button,a[class*=btn],div[class*=btn]').forEach(function(e){"
-            + "var t=(e.innerText||'').replace(/\s+/g,'').slice(0,12);"
-            + "if(t)o.push('btn['+t+']');});"
+            + "o.push('input['+(e.type||'text')+'|name='+(e.name||'')+'|id='+(e.id||'')"
+            + "+'|ph='+(e.placeholder||'')+'|'+(r.width|0)+'x'+(r.height|0)+']');});"
+            + "document.querySelectorAll('button,a,div[class*=btn],span[class*=btn]').forEach(function(e){"
+            + "var t=(e.innerText||'').replace(/\\s+/g,'').slice(0,14);"
+            + "if(t&&t.length>1)o.push('btn['+t+']');});"
+            + "o.push('---');"
             + "o.push('URL:'+location.href);"
-            + "return o.join('\n');})()";
+            + "o.push('TEXT:'+(document.body?document.body.innerText.slice(0,160).replace(/\\n/g,' '):''));"
+            + "return o.slice(0,60).join('\\n');})()";
         try {
-            web.evaluateJavascript(js, v -> {
-                String s = v == null ? "" : v.replace("\n", "\n").replace("\"", """);
-                if (s.startsWith(""") && s.endsWith(""")) s = s.substring(1, s.length() - 1);
-                s = s.replace("\\n", "\n");
-                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("page", s));
-                Toast.makeText(this, "页面结构已复制到剪贴板", Toast.LENGTH_SHORT).show();
+            web.evaluateJavascript(js, value -> {
+                String s = unescapeJs(value);
+                try {
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("page", s));
+                    Toast.makeText(this, "已复制，粘贴发我可定位选择器", Toast.LENGTH_LONG).show();
+                } catch (Throwable t) {
+                    Toast.makeText(this, s.length() > 300 ? s.substring(0, 300) : s, Toast.LENGTH_LONG).show();
+                }
             });
         } catch (Throwable ignore) { }
+    }
+
+    /** 把 evaluateJavascript 的 JSON 字符串还原成纯文本 */
+    private String unescapeJs(String v) {
+        if (v == null) return "";
+        String s = v;
+        if (s.length() >= 2 && s.charAt(0) == '"' && s.charAt(s.length() - 1) == '"') {
+            s = s.substring(1, s.length() - 1);
+        }
+        s = s.replace("\\r", "").replace("\\n", "\n").replace("\\t", "\t")
+             .replace("\\\"", "\"").replace("\\\\", "\\");
+        return s;
     }
 
     @Override protected void onPause() {
