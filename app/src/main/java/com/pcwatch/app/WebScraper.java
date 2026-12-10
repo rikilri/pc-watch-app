@@ -91,8 +91,10 @@ public class WebScraper {
             + "    card=card.parentElement;"
             + "  }"
             + "}"
-            + "var needLogin=/请登录|登录后查看|立即登录|账号登录/.test(txt(document.body))&&out.length===0;"
-            + "return JSON.stringify({n:out.length,needLogin:needLogin,items:out});"
+            + "var body=txt(document.body);"
+            + "var throttled=/当前人数过多|请前往京东APP|访问受限|稍后再试|系统繁忙/.test(body)&&out.length===0;"
+            + "var needLogin=/请登录|登录后查看|立即登录|账号登录/.test(body)&&out.length===0;"
+            + "return JSON.stringify({n:out.length,needLogin:needLogin,throttled:throttled,items:out});"
             + "})()";
 
     public static void search(Context ctx, ViewGroup host, final String platform,
@@ -169,8 +171,13 @@ public class WebScraper {
                                             it.optString("shop"), it.optString("link"), 0));
                                 }
                                 if (list.isEmpty()) {
-                                    err = o.optBoolean("needLogin") ? "需要登录（请先在 App 里登录该平台）"
-                                            : "页面没解析到商品（可能改版或未登录）";
+                                    if (o.optBoolean("throttled")) {
+                                        err = "平台限流（网页版被拦，京东需用联盟 API 或 App）";
+                                    } else if (o.optBoolean("needLogin")) {
+                                        err = "需要登录（请先在 App 里登录该平台）";
+                                    } else {
+                                        err = "页面没解析到商品（可能改版）";
+                                    }
                                 }
                             } catch (Exception e) {
                                 err = "解析异常：" + e.getMessage();

@@ -97,6 +97,14 @@ public class PlatformLoginActivity extends Activity {
         titleBox.addView(statusView);
         bar.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView diag = new TextView(this);
+        diag.setText("诊断");
+        diag.setTextSize(13f);
+        diag.setTextColor(Color.parseColor("#C77A1A"));
+        diag.setPadding(dp(8), dp(6), dp(8), dp(6));
+        diag.setOnClickListener(v -> dumpStructure());
+        bar.addView(diag);
+
         TextView reload = new TextView(this);
         reload.setText("刷新");
         reload.setTextSize(13f);
@@ -164,25 +172,72 @@ public class PlatformLoginActivity extends Activity {
         poll.postDelayed(checkTask, 1500);
     }
 
-    /** 自动填手机号（best effort，不代填验证码） */
+    /** 自动填手机号：宽松选择器 + 多次重试 + 尝试点"一键登录/本机号码"按钮 */
     private void injectPhone(WebView v) {
-        String phone = Auth.ownNumber(this);
-        if (phone == null || phone.isEmpty()) return;
-        String js =
-            "(function(){var P='" + phone + "';"
-          + "function vis(e){var r=e.getBoundingClientRect();return r.width>4&&r.height>4;}"
-          + "function set(el,val){el.focus();try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');"
-          + "d.set.call(el,val);}catch(e){el.value=val;}"
-          + "['input','change','keyup'].forEach(function(t){try{el.dispatchEvent(new Event(t,{bubbles:true}));}catch(e){}});}"
-          + "var ins=[].slice.call(document.querySelectorAll('input'));"
-          + "for(var i=0;i<ins.length;i++){var e=ins[i];var ty=(e.type||'text').toLowerCase();"
-          + "if(ty==='checkbox'||ty==='radio'||ty==='password'||ty==='hidden')continue;"
-          + "if(!vis(e)||e.readOnly)continue;"
-          + "var k=((e.name||'')+(e.id||'')+(e.className||'')+(e.placeholder||'')).toLowerCase();"
-          + "if(/code|authcode|验证码|verify/.test(k))continue;"
-          + "if(/phone|mobile|tel|手机|号码/.test(k)||ty==='tel'){set(e,P);return 'filled';}}"
-          + "return 'nofield';})()";
-        try { v.evaluateJavascript(js, null); } catch (Throwable ignore) { }
+        final String phone = Auth.ownNumber(this);
+        final String js =
+            "(function(){var P=" + (phone == null ? "''" : "'" + phone + "'") + ";"
+          + "function vis(e){if(!e)return false;var r=e.getBoundingClientRect();"
+          + "return r.width>8&&r.height>8&&r.top>-200&&r.top<window.innerHeight+200;}"
+          + "function set(el,val){el.focus();"
+          + "try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(el,val);}"
+          + "catch(e){el.value=val;}"
+          + "['input','change','keyup','blur'].forEach(function(t){try{el.dispatchEvent(new Event(t,{bubbles:true}));}catch(e){}});}"
+          + "function clickText(re,max){var els=document.querySelectorAll('a,button,div,span,p,label');"
+          + "for(var i=0;i<els.length;i++){var t=(els[i].innerText||'').replace(/\s+/g,'');"
+          + "if(t&&t.length<=(max||12)&&re.test(t)&&vis(els[i])){try{els[i].click();return t;}catch(e){}}}return null;}"
+          + "var log=[];"
+          // 1) 收集可用输入框
+          + "var ins=[].slice.call(document.querySelectorAll('input')).filter(function(e){"
+          + "  var ty=(e.type||'text').toLowerCase();"
+          + "  if(ty==='checkbox'||ty==='radio'||ty==='hidden'||ty==='submit'||ty==='button'||ty==='password')return false;"
+          + "  if(!vis(e)||e.readOnly||e.disabled)return false;"
+          + "  var k=((e.name||'')+(e.id||'')+(e.className||'')+(e.placeholder||'')+(e.getAttribute('aria-label')||'')).toLowerCase();"
+          + "  if(/code|authcode|verify|验证码|图片/.test(k))return false;"
+          + "  return true;});"
+          // 2) 关键词优先，其次第一个可见框
+          + "var pref=ins.filter(function(e){var k=((e.name||'')+(e.id||'')+(e.className||'')+(e.placeholder||'')).toLowerCase();"
+          + "  return e.type==='tel'||/phone|mobile|tel|手机|号码/.test(k);});"
+          + "var target=pref[0]||ins[0];"
+          + "if(P&&target){set(target,P);log.push('filled:'+(target.name||target.id||target.type||'input'));}"
+          + "else if(P){log.push('noinput');}"
+          // 3) 尝试点"一键登录 / 本机号码登录"
+          + "var r=clickText(/^(本机号码一键登录|一键登录|手机号登录|验证码登录)$/,12);"
+          + "if(r)log.push('clicked:'+r);"
+          + "return JSON.stringify({log:log,count:ins.length});"
+          + "})()";
+
+        // 页面可能异步渲染：1.2s / 3s / 6s 各尝试一次
+        final Handler h = new Handler(Looper.getMainLooper());
+        for (long delay : new long[]{1200, 3000, 6000}) {
+            h.postDelayed(() -> {
+                try { v.evaluateJavascript(js, null); } catch (Throwable ignore) { }
+            }, delay);
+        }
+    }
+
+    /** 诊断：把页面输入框结构写到剪贴板，便于排查选择器 */
+    private void dumpStructure() {
+        if (web == null) return;
+        String js = "(function(){var o=[];"
+            + "document.querySelectorAll('input').forEach(function(e){"
+            + "var r=e.getBoundingClientRect();"
+            + "o.push('input['+(e.type||'text')+'|'+(e.name||'')+'|'+(e.id||'')+'|'+(e.placeholder||'')+'|'+(r.width|0)+'x'+(r.height|0)+']');});"
+            + "document.querySelectorAll('button,a[class*=btn],div[class*=btn]').forEach(function(e){"
+            + "var t=(e.innerText||'').replace(/\s+/g,'').slice(0,12);"
+            + "if(t)o.push('btn['+t+']');});"
+            + "o.push('URL:'+location.href);"
+            + "return o.join('\n');})()";
+        try {
+            web.evaluateJavascript(js, v -> {
+                String s = v == null ? "" : v.replace("\n", "\n").replace("\"", """);
+                if (s.startsWith(""") && s.endsWith(""")) s = s.substring(1, s.length() - 1);
+                s = s.replace("\\n", "\n");
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("page", s));
+                Toast.makeText(this, "页面结构已复制到剪贴板", Toast.LENGTH_SHORT).show();
+            });
+        } catch (Throwable ignore) { }
     }
 
     @Override protected void onPause() {
