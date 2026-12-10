@@ -7,10 +7,17 @@ android {
     namespace = "com.pcwatch.app"
     compileSdk = 34
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.pcwatch.app"
         minSdk = 24
         targetSdk = 34
+        // 联盟 Key：构建时从环境变量注入，不写进源码、不进仓库
+        buildConfigField("String", "JD_APPKEY", "\"${System.getenv("JD_APPKEY") ?: ""}\"")
+        buildConfigField("String", "JD_SECRET", "\"${System.getenv("JD_SECRET") ?: ""}\"")
         // 每次 CI 构建自增，安装器才认作"新版本"可覆盖
         versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
         versionName = "1.0.${System.getenv("BUILD_NUMBER") ?: "1"}"

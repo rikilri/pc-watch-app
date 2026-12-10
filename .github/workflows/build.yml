@@ -44,8 +44,11 @@ jobs:
           set -o pipefail
           node scripts/selfcheck.mjs | tee -a /tmp/ci.log
 
-      - name: 注入版本号（每次构建自增，支持覆盖安装）
-        run: echo "BUILD_NUMBER=${{ github.run_number }}" >> $GITHUB_ENV
+      - name: 注入版本号与联盟 Key（Key 从 Secrets 读，不落仓库）
+        run: |
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> $GITHUB_ENV
+          echo "JD_APPKEY=${{ secrets.JD_APPKEY }}" >> $GITHUB_ENV
+          echo "JD_SECRET=${{ secrets.JD_SECRET }}" >> $GITHUB_ENV
 
       - name: Install SDK packages and build (log everything)
         run: |

@@ -1,7 +1,6 @@
 package com.pcwatch.app;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -27,20 +26,16 @@ import java.util.TreeMap;
 
 /**
  * 京东联盟 API adapter（jd.union.open.goods.query 关键词搜索）。
- * Key 存手机本地 SharedPreferences，不上云、不进仓库。
+ * Key 内置 App（构建时注入），用户无感知、不落公开仓库。
  */
 public class JdUnion {
 
     public interface Callback { void onResult(List<SearchResult> items, String error); }
 
-    // ── Key 存取 ──
+    // ── Key 内置：从 BuildConfig 读，构建时注入，用户无感知 ──
     public static boolean configured(Context c) {
-        SharedPreferences sp = c.getSharedPreferences("pcwatch", Context.MODE_PRIVATE);
-        return !sp.getString("jd_appkey", "").isEmpty() && !sp.getString("jd_secret", "").isEmpty();
-    }
-    public static void saveKeys(Context c, String appKey, String secret) {
-        c.getSharedPreferences("pcwatch", Context.MODE_PRIVATE).edit()
-                .putString("jd_appkey", appKey).putString("jd_secret", secret).apply();
+        return BuildConfig.JD_APPKEY != null && !BuildConfig.JD_APPKEY.isEmpty()
+                && BuildConfig.JD_SECRET != null && !BuildConfig.JD_SECRET.isEmpty();
     }
 
     // ── 签名 ──
@@ -71,9 +66,8 @@ public class JdUnion {
             List<SearchResult> out = new ArrayList<>();
             String err = null;
             try {
-                SharedPreferences sp = ctx.getSharedPreferences("pcwatch", Context.MODE_PRIVATE);
-                String appKey = sp.getString("jd_appkey", "");
-                String secret = sp.getString("jd_secret", "");
+                String appKey = BuildConfig.JD_APPKEY;
+                String secret = BuildConfig.JD_SECRET;
 
                 JSONObject req = new JSONObject();
                 JSONObject dto = new JSONObject();
