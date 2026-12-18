@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-18T00:14:18.360Z",
+  "updatedAt": "2026-12-18T05:44:48.189Z",
   "source": "github-actions",
   "health": {
     "status": "fail",
-    "consecutiveFailures": 43,
+    "consecutiveFailures": 44,
     "lastOkAt": null
   },
   "items": [
@@ -14,7 +14,7 @@
       "name": "AMD 锐龙 7 9800X3D 盒装",
       "short": "9800X3D",
       "link": "https://item.jd.com/100147630258.html",
-      "updatedAt": "2026-12-18T00:14:18.360Z",
+      "updatedAt": "2026-12-18T05:44:48.189Z",
       "stale": true,
       "buyable": false,
       "price": null,
@@ -26,7 +26,7 @@
           "platform": "jd",
           "name": "京东",
           "reason": "拿不到价格",
-          "observedAt": "2026-12-18T00:14:18.360Z"
+          "observedAt": "2026-12-18T05:44:48.189Z"
         },
         {
           "platform": "taobao",
